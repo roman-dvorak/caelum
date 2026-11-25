@@ -47,6 +47,8 @@ import type {
   UpdateStatusResponse,
   UsageResponse,
   UserSummary,
+  ApiKeySummary,
+  CreatedApiKey,
   LensCircleDetection,
   LensPairsFit,
   LensPairsRequest,
@@ -337,6 +339,19 @@ export class LocalApiClient {
     return this.request<{ ok: boolean }>(`/auth/users/${encodeURIComponent(username)}`, {
       method: 'DELETE',
     })
+  }
+
+  listApiKeys(): Promise<ApiKeySummary[]> {
+    return this.request<ApiKeySummary[]>('/auth/keys')
+  }
+
+  /** `username` defaults to the caller on the server side. */
+  createApiKey(name: string, username?: string): Promise<CreatedApiKey> {
+    return this.postJson<CreatedApiKey>('/auth/keys', { name, username: username || null })
+  }
+
+  deleteApiKey(id: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(`/auth/keys/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 
   // ---- stored output -----------------------------------------------------

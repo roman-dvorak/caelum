@@ -726,6 +726,21 @@ export interface UserSummary {
   last_login_at: string | null
 }
 
+/** An API key as listed — the secret itself is never returned again. */
+export interface ApiKeySummary {
+  id: string
+  name: string
+  /** The account the key acts as. */
+  username: string
+  created_at: string
+  last_used_at: string | null
+}
+
+/** What creating a key returns: the only time `key` is available. */
+export interface CreatedApiKey extends ApiKeySummary {
+  key: string
+}
+
 // ---- /api/files/* --------------------------------------------------------
 
 export type MediaKind = 'image' | 'fits' | 'json' | 'text' | 'other'

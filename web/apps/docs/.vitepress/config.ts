@@ -179,6 +179,7 @@ export default withMermaid(defineConfig({
             { text: 'Web interface', link: '/guide/web-ui' },
             { text: 'Configuration files', link: '/guide/config-files' },
             { text: 'Access & security', link: '/guide/security' },
+            { text: 'HTTP API', link: '/guide/api' },
             { text: 'Deployment', link: '/guide/deployment' },
             { text: 'Updates', link: '/guide/updates' },
             { text: 'Plugins', link: '/guide/plugins' },

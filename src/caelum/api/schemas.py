@@ -225,6 +225,13 @@ class CreateUserRequest(BaseModel):
     role: Role = "viewer"
 
 
+class CreateApiKeyRequest(BaseModel):
+    name: str
+    #: The account the key acts as; defaults to the caller. Give a key a
+    #: viewer account to hand out read-only access.
+    username: str | None = None
+
+
 class UpdateUserRequest(BaseModel):
     role: Role | None = None
     password: str | None = None

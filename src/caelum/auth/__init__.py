@@ -2,9 +2,11 @@
 
 from .passwords import hash_password, verify_password
 from .sessions import SESSION_COOKIE, SessionClaims
-from .store import ROLES, AuthError, Role, UserRecord, UserStore
+from .store import API_KEY_PREFIX, ROLES, ApiKeyRecord, AuthError, Role, UserRecord, UserStore
 
 __all__ = [
+    "API_KEY_PREFIX",
+    "ApiKeyRecord",
     "ROLES",
     "SESSION_COOKIE",
     "AuthError",

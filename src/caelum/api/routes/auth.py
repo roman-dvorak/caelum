@@ -11,6 +11,7 @@ from caelum.api.deps import get_config_manager
 from caelum.api.schemas import (
     AuthContextResponse,
     ChangePasswordRequest,
+    CreateApiKeyRequest,
     CreateUserRequest,
     LoginRequest,
     UpdateUserRequest,
@@ -194,4 +195,41 @@ def delete_user(
         store.delete_user(username)
     except AuthError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+# ---- API keys -----------------------------------------------------------
+
+
+@router.get("/auth/keys")
+def list_api_keys(_: Principal = Depends(require_admin), store: UserStore = Depends(get_user_store)) -> list[dict]:
+    return store.list_api_keys()
+
+
+@router.post("/auth/keys", status_code=status.HTTP_201_CREATED)
+def create_api_key(
+    body: CreateApiKeyRequest,
+    principal: Principal = Depends(require_admin),
+    store: UserStore = Depends(get_user_store),
+) -> dict:
+    """Create a key. The response is the only time the full key is shown."""
+    try:
+        record, key = store.create_api_key(body.name, body.username or principal.username)
+    except AuthError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    logger.info("API key %s (%r) created for %r by %r", record.key_id, record.name, record.username, principal.username)
+    return {**record.public(), "key": key}
+
+
+@router.delete("/auth/keys/{key_id}")
+def delete_api_key(
+    key_id: str,
+    principal: Principal = Depends(require_admin),
+    store: UserStore = Depends(get_user_store),
+) -> dict:
+    try:
+        store.delete_api_key(key_id)
+    except AuthError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    logger.info("API key %s revoked by %r", key_id, principal.username)
     return {"ok": True}

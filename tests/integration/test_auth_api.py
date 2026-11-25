@@ -198,3 +198,37 @@ async def test_bearer_token_is_accepted(tmp_path, redis_url):
             assert resp.status_code == 200
     finally:
         await harness.config_manager.stop()
+
+
+async def test_api_key_grants_its_owners_access(tmp_path, redis_url):
+    harness = await _build_harness(tmp_path, redis_url, "authtest-keys")
+    try:
+        async with harness.client() as admin:
+            await login(admin)
+            resp = await admin.post("/api/auth/keys", json={"name": "script"})
+            assert resp.status_code == 201
+            admin_key = resp.json()["key"]
+            resp = await admin.post("/api/auth/keys", json={"name": "display", "username": "viewer1"})
+            viewer_key, viewer_key_id = resp.json()["key"], resp.json()["id"]
+            listed = (await admin.get("/api/auth/keys")).json()
+            assert {k["name"] for k in listed} == {"script", "display"}
+            assert all("key" not in k and "secret_hash" not in k for k in listed)
+
+        async with harness.client() as script:
+            assert (await script.get("/api/config")).status_code == 401
+            auth = {"Authorization": f"Bearer {admin_key}"}
+            assert (await script.get("/api/config", headers=auth)).status_code == 200
+            assert (await script.get("/api/status", headers=auth)).status_code == 200
+
+            viewer = {"Authorization": f"Bearer {viewer_key}"}
+            assert (await script.get("/api/status", headers=viewer)).status_code == 200
+            assert (await script.get("/api/config", headers=viewer)).status_code == 403
+            # Key management is admin-only, so a viewer key cannot mint more.
+            assert (await script.post("/api/auth/keys", json={"name": "x"}, headers=viewer)).status_code == 403
+
+            assert (await script.delete(f"/api/auth/keys/{viewer_key_id}", headers=auth)).status_code == 200
+            assert (await script.get("/api/status", headers=viewer)).status_code == 401
+            bogus = {"Authorization": "Bearer caelum_00000000_nope"}
+            assert (await script.get("/api/status", headers=bogus)).status_code == 401
+    finally:
+        await harness.config_manager.stop()

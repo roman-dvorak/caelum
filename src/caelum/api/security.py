@@ -26,7 +26,7 @@ from fastapi import Depends, HTTPException, status
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocket
 
-from caelum.auth import SESSION_COOKIE, UserStore, sessions
+from caelum.auth import API_KEY_PREFIX, SESSION_COOKIE, UserStore, sessions
 from caelum.config.schema import AuthConfig
 
 from .deps import get_config_manager
@@ -65,9 +65,11 @@ def resolve_principal(conn: HTTPConnection) -> Principal | None:
     """Identify the caller, or None when the request carries no valid session.
 
     Accepts the session cookie (what the browser sends) or a
-    `Authorization: Bearer <token>` header (what curl/scripts send). A token
-    whose `token_version` no longer matches the account is rejected, which
-    is how a password change logs out every other device.
+    `Authorization: Bearer <token>` header (what curl/scripts send), where
+    the token is either a session token or an API key (`caelum_…`). A
+    session token whose `token_version` no longer matches the account is
+    rejected, which is how a password change logs out every other device.
+    API keys are not tied to `token_version` — they live until revoked.
     """
     auth_cfg = get_auth_config(conn)
     if not auth_cfg.enabled:
@@ -78,6 +80,10 @@ def resolve_principal(conn: HTTPConnection) -> Principal | None:
         return None
 
     store = get_user_store(conn)
+    if raw.startswith(API_KEY_PREFIX):
+        user = store.authenticate_api_key(raw)
+        return Principal(username=user.username, role=user.role) if user else None
+
     claims = sessions.verify(store.session_secret, raw)
     if claims is None:
         return None

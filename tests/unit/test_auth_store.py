@@ -161,3 +161,54 @@ def test_expired_session_token_is_rejected():
     secret = b"x" * 32
     token = sessions.issue(secret, username="a", role="admin", token_version=1, ttl=timedelta(seconds=-1))
     assert sessions.verify(secret, token) is None
+
+
+def test_api_key_roundtrip_persists_only_a_hash(tmp_path):
+    store = UserStore(tmp_path / "auth.json")
+    store.load()
+
+    record, key = store.create_api_key("allsky-script", "admin")
+    assert key.startswith("caelum_")
+    assert store.authenticate_api_key(key).username == "admin"
+    assert record.secret_hash not in key
+    assert key.split("_", 2)[2] not in (tmp_path / "auth.json").read_text()
+
+    reloaded = UserStore(tmp_path / "auth.json")
+    reloaded.load()
+    assert reloaded.authenticate_api_key(key).username == "admin"
+    assert reloaded.list_api_keys()[0]["last_used_at"] is not None
+
+
+def test_api_key_rejects_tampered_and_revoked(tmp_path):
+    store = UserStore(tmp_path / "auth.json")
+    store.load()
+    record, key = store.create_api_key("k", "admin")
+
+    for bad in ("", "caelum_", f"caelum_{record.key_id}", key + "x", "caelum_deadbeef_" + key.split("_", 2)[2]):
+        assert store.authenticate_api_key(bad) is None
+
+    store.delete_api_key(record.key_id)
+    assert store.authenticate_api_key(key) is None
+    with pytest.raises(AuthError):
+        store.delete_api_key(record.key_id)
+
+
+def test_api_key_follows_owner(tmp_path):
+    store = UserStore(tmp_path / "auth.json")
+    store.load()
+    store.create_user("display", "password123", "viewer")
+    _, key = store.create_api_key("wall display", "display")
+
+    assert store.authenticate_api_key(key).role == "viewer"
+    # A password change signs out sessions, but a key lives until revoked.
+    store.set_password("display", "another-password")
+    assert store.authenticate_api_key(key) is not None
+
+    store.delete_user("display")
+    assert store.authenticate_api_key(key) is None
+    assert store.list_api_keys() == []
+
+    with pytest.raises(AuthError):
+        store.create_api_key("x", "nobody")
+    with pytest.raises(AuthError):
+        store.create_api_key("   ", "admin")

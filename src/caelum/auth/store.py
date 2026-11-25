@@ -12,13 +12,15 @@ in memory and rewritten wholesale under a lock — no partial-update logic.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
 import secrets
 import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -65,6 +67,56 @@ class UserRecord:
         }
 
 
+#: Every API key starts with this, so `resolve_principal` can tell one from a
+#: session token without trying both, and a leaked key is easy to grep for.
+API_KEY_PREFIX = "caelum_"
+
+#: `last_used_at` is only written back to disk when it moved by more than
+#: this — otherwise a script polling /api/status would rewrite auth.json on
+#: every request.
+_LAST_USED_WRITE_INTERVAL = timedelta(hours=1)
+
+
+@dataclass
+class ApiKeyRecord:
+    """A long-lived credential for scripts. It acts as its owner account.
+
+    Only a SHA-256 of the secret is stored. That is enough here (unlike for
+    passwords): the secret is 32 random bytes, so there is nothing for a
+    slow hash to protect against, and a fast one keeps every API request
+    from paying scrypt's ~100 ms.
+    """
+
+    key_id: str
+    name: str
+    username: str
+    secret_hash: str
+    created_at: str = ""
+    last_used_at: str | None = None
+
+    def to_json(self) -> dict:
+        return {
+            "name": self.name,
+            "username": self.username,
+            "secret_hash": self.secret_hash,
+            "created_at": self.created_at,
+            "last_used_at": self.last_used_at,
+        }
+
+    def public(self) -> dict:
+        return {
+            "id": self.key_id,
+            "name": self.name,
+            "username": self.username,
+            "created_at": self.created_at,
+            "last_used_at": self.last_used_at,
+        }
+
+
+def _hash_secret(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -74,6 +126,7 @@ class UserStore:
         self._path = path
         self._lock = threading.RLock()
         self._users: dict[str, UserRecord] = {}
+        self._api_keys: dict[str, ApiKeyRecord] = {}
         self._session_secret: bytes = b""
         #: Set by `load()` when it had to create the first admin account.
         self.bootstrap_password: str | None = None
@@ -105,12 +158,16 @@ class UserStore:
         self._users = {
             username: UserRecord(username=username, **fields) for username, fields in raw.get("users", {}).items()
         }
+        self._api_keys = {
+            key_id: ApiKeyRecord(key_id=key_id, **fields) for key_id, fields in raw.get("api_keys", {}).items()
+        }
 
     def _write_locked(self) -> None:
         document = {
             "version": 1,
             "session_secret": self._session_secret.hex(),
             "users": {username: user.to_json() for username, user in self._users.items()},
+            "api_keys": {key_id: key.to_json() for key_id, key in self._api_keys.items()},
         }
         self._path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._path.with_suffix(".json.tmp")
@@ -234,7 +291,68 @@ class UserStore:
             if user.role == "admin" and self._admin_count_locked() == 1:
                 raise AuthError("Refusing to delete the last admin account")
             del self._users[username]
+            # A key acts as its owner, so it cannot outlive the account.
+            self._api_keys = {k: v for k, v in self._api_keys.items() if v.username != username}
             self._write_locked()
+
+    # ---- API keys ---------------------------------------------------------
+
+    def list_api_keys(self) -> list[dict]:
+        with self._lock:
+            return [key.public() for key in sorted(self._api_keys.values(), key=lambda k: k.created_at)]
+
+    def create_api_key(self, name: str, username: str) -> tuple[ApiKeyRecord, str]:
+        """Create a key for `username`; returns the record and the full key.
+
+        The full key is only ever available here — it is not stored.
+        """
+        name = name.strip()
+        if not 1 <= len(name) <= 64:
+            raise AuthError("Key name must be 1-64 characters")
+        with self._lock:
+            if username not in self._users:
+                raise AuthError(f"Unknown user {username!r}")
+            key_id = secrets.token_hex(4)
+            while key_id in self._api_keys:
+                key_id = secrets.token_hex(4)
+            secret = secrets.token_urlsafe(32)
+            record = ApiKeyRecord(
+                key_id=key_id,
+                name=name,
+                username=username,
+                secret_hash=_hash_secret(secret),
+                created_at=_now(),
+            )
+            self._api_keys[key_id] = record
+            self._write_locked()
+            return record, f"{API_KEY_PREFIX}{key_id}_{secret}"
+
+    def delete_api_key(self, key_id: str) -> None:
+        with self._lock:
+            if self._api_keys.pop(key_id, None) is None:
+                raise AuthError(f"Unknown API key {key_id!r}")
+            self._write_locked()
+
+    def authenticate_api_key(self, raw: str) -> UserRecord | None:
+        """The owner of a valid key, or None. Never raises on malformed input."""
+        if not raw.startswith(API_KEY_PREFIX):
+            return None
+        key_id, sep, secret = raw[len(API_KEY_PREFIX) :].partition("_")
+        if not sep or not secret:
+            return None
+        with self._lock:
+            record = self._api_keys.get(key_id)
+            if record is None or not hmac.compare_digest(record.secret_hash, _hash_secret(secret)):
+                return None
+            user = self._users.get(record.username)
+            if user is None:
+                return None
+            now = datetime.now(UTC)
+            last = datetime.fromisoformat(record.last_used_at) if record.last_used_at else None
+            if last is None or now - last > _LAST_USED_WRITE_INTERVAL:
+                record.last_used_at = now.isoformat(timespec="seconds")
+                self._write_locked()
+            return user
 
     def _admin_count_locked(self) -> int:
         return sum(1 for user in self._users.values() if user.role == "admin")
