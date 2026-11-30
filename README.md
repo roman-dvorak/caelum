@@ -8,6 +8,7 @@ or uploads only what is worth keeping. It runs unattended as a systemd
 service and is controlled from a web UI.
 
 - **Cameras** — Raspberry Pi HQ/Global/Module cameras via picamera2/libcamera,
+  IDS industrial cameras via IDS peak (experimental; exposures up to 120 s),
   any UVC/V4L2 webcam via OpenCV, and a mock backend for development.
   Switchable at runtime, without a restart.
 - **Sky-aware auto-exposure** — closed-loop exposure/gain control with
@@ -73,7 +74,7 @@ Options (pass after `bash -s --`):
 
 | Option | Meaning |
 | --- | --- |
-| `--camera picamera2\|opencv\|mock` | camera backend for a *new* config; default `picamera2` on a Raspberry Pi, `mock` elsewhere |
+| `--camera picamera2\|opencv\|ids_peak\|mock` | camera backend for a *new* config; default `picamera2` on a Raspberry Pi, `mock` elsewhere; `ids_peak` (IDS industrial cameras) also installs the IDS peak Python bindings — see `docs/cameras/ids.md` |
 | `--wheel FILE\|URL` | install this wheel instead of the newest release |
 | `--manifest URL` | read releases from another manifest (self-hosted channel) |
 | `--user NAME` | service account name (default `caelum`) |

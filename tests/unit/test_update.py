@@ -119,3 +119,24 @@ def test_pip_gets_a_long_timeout_and_many_retries_for_slow_links(tmp_path, monke
     assert pip[pip.index("--timeout") + 1] == "120"
     assert pip[pip.index("--retries") + 1] == "10"
     assert "--no-cache-dir" in pip
+
+
+@pytest.mark.parametrize(("installed", "suffix"), [(True, "[ids]"), (False, "")])
+def test_an_update_keeps_the_ids_bindings_the_running_release_has(tmp_path, monkeypatch, installed, suffix):
+    """They come from PyPI as an extra of the wheel; a new release built
+    without them would leave an IDS camera without its backend."""
+    from types import SimpleNamespace
+
+    layout = SimpleNamespace(current=tmp_path / "cur", releases=tmp_path / "releases", version_of=lambda _p: "0.5.0")
+    commands: list[list[str]] = []
+    monkeypatch.setattr(releases, "wheel_version", lambda _w: "0.6.0")
+    monkeypatch.setattr(releases, "_read_pyvenv_cfg", lambda _p: {"executable": "/usr/bin/python3"})
+    monkeypatch.setattr(releases, "_run", lambda cmd, _log: commands.append([str(c) for c in cmd]))
+    monkeypatch.setattr(
+        releases.importlib.util, "find_spec", lambda name: object() if installed and name == "ids_peak" else None
+    )
+
+    releases.install_release(layout, tmp_path / "caelum.whl", lambda _m: None)
+
+    pip = next(c for c in commands if c[0].endswith("/bin/pip"))
+    assert pip[-1] == f"{tmp_path / 'caelum.whl'}{suffix}"

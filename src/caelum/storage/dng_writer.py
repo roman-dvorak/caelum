@@ -152,9 +152,11 @@ def prepare_camera(
     tags.set(Tag.DateTime, stamp)
     tags.set(Tag.DateTimeOriginal, stamp)
     tags.set(Tag.SubsecTimeOriginal, f"{when.microsecond // 1000:03d}")
-    tags.set(Tag.Make, "Raspberry Pi")
+    # Backends other than picamera2 name their maker in the metadata.
+    make = str(camera_metadata.get("Make") or "Raspberry Pi")
+    tags.set(Tag.Make, _ascii(make))
     tags.set(Tag.Model, _ascii(model))
-    tags.set(Tag.UniqueCameraModel, _ascii(f"Raspberry Pi {model}"))
+    tags.set(Tag.UniqueCameraModel, _ascii(f"{make} {model}"))
     tags.set(Tag.Software, _ascii(software))
     if description:
         tags.set(Tag.ImageDescription, _ascii(description))

@@ -1,8 +1,8 @@
 """Backend selection — explicit, never a silent fallback on real hardware.
 
-`picamera2` is only imported lazily, inside this function, so a dev machine
-without it installed can still import this package freely as long as it
-never actually selects the "picamera2" backend.
+`picamera2` and the IDS peak bindings are only imported lazily, inside this
+function, so a machine without them installed can still import this package
+freely as long as it never actually selects those backends.
 """
 
 from __future__ import annotations
@@ -23,4 +23,8 @@ def create_camera_backend(cfg: CameraConfig) -> CameraBackend:
         from .picamera2_backend import Picamera2Backend
 
         return Picamera2Backend(cfg)
+    if cfg.backend == "ids_peak":
+        from .ids_peak_backend import IdsPeakBackend
+
+        return IdsPeakBackend(cfg)
     raise ValueError(f"Unknown camera backend: {cfg.backend!r}")

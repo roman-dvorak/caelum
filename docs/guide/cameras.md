@@ -1,5 +1,5 @@
 ---
-description: 'caelum camera backends: picamera2 for Raspberry Pi camera modules, OpenCV/V4L2 for USB webcams and a mock backend for development.'
+description: 'caelum camera backends: picamera2 for Raspberry Pi camera modules, IDS peak for IDS industrial cameras, OpenCV/V4L2 for USB webcams and a mock backend for development.'
 ---
 
 # Camera backends
@@ -22,27 +22,29 @@ class RawFrame:
     captured_at: datetime
 ```
 
-`image` is RGB, already debayered. For this generation of the stack, backends
-are expected to hand back ISP-processed frames (picamera2's `main` stream, or
-OpenCV's converted BGR). A raw-Bayer capture path with its own debayer step is
-a future extension, not something the pipeline currently carries.
+`image` is RGB, already debayered: picamera2's ISP-processed `main` stream,
+OpenCV's converted BGR, or — for a camera that delivers nothing but sensor
+data, like the IDS ones — a frame the backend develops from the raw mosaic
+itself (`cameras/bayer.py`). Backends with real raw data also hand it over
+untouched (`raw_bayer`), which is what gets written as DNG.
 
 ## Selecting a backend
 
-`camera.backend` in the config takes one of three values — `mock`, `picamera2`,
-`opencv` — and selection is explicit, never a silent fallback:
+`camera.backend` in the config takes one of four values — `mock`, `picamera2`,
+`opencv`, `ids_peak` — and selection is explicit, never a silent fallback:
 
 ```python
 def create_camera_backend(cfg: CameraConfig) -> CameraBackend:
     if cfg.backend == "mock": ...
     if cfg.backend == "opencv": ...
     if cfg.backend == "picamera2": ...   # imported lazily, here
+    if cfg.backend == "ids_peak": ...    # likewise
     raise ValueError(f"Unknown camera backend: {cfg.backend!r}")
 ```
 
-`picamera2` is imported inside the branch, so a development machine without it
-installed can import the package freely as long as it never selects that
-backend.
+`picamera2` and the IDS peak bindings are imported inside their branches, so a
+development machine without them installed can import the package freely as
+long as it never selects those backends.
 
 ## `mock`
 
@@ -86,6 +88,31 @@ with the frame are what the sensor actually applied, not what was requested.
 This backend has no automated test coverage — there is no Pi camera in CI.
 Validate it against real hardware, particularly the channel order and the
 alpha-channel handling in `capture_frame()`.
+:::
+
+## `ids_peak`
+
+IDS industrial cameras (uEye+ USB3 / GigE Vision) through the IDS peak SDK;
+written for the U3-34L0XCP-C (Sony IMX676). Installation — the SDK, its udev
+rule, the Python bindings — and the camera's behaviour are on their own page:
+[IDS cameras](/cameras/ids). In short:
+
+- `camera.sensor_id` is the camera's serial number, or `"auto"` for the first
+  one found; `camera.resolution` is not used.
+- Exposures from 55 µs to 120 s. The camera has two sensor modes (up to 2 s,
+  and 1–120 s); the backend switches between them as the exposure needs.
+- Like `picamera2`, it captures on demand: the acquisition is started for each
+  frame and stopped after it, because this camera applies a changed exposure
+  or gain only one frame late otherwise. That costs about a second per frame.
+- The camera has no ISP. Its raw 12-bit Bayer data goes into the DNG as it
+  is; the RGB frame is developed on the host with the configured white-balance
+  gains. There is no auto white balance.
+
+::: warning
+Like `picamera2`, this backend is not tested against hardware in CI — its
+control flow is, with a simulated SDK. `python -m
+caelum.cameras.ids_peak_backend` opens the connected camera and takes a test
+frame.
 :::
 
 ## `opencv`

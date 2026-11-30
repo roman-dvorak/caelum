@@ -157,6 +157,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ids = [
+    { name = "ids-peak", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "ids-peak-ipl", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+]
 picamera2 = [
     { name = "picamera2", marker = "platform_machine == 'aarch64' or platform_machine == 'armv7l'" },
 ]
@@ -174,6 +178,8 @@ requires-dist = [
     { name = "astropy", specifier = ">=6.1" },
     { name = "boto3", specifier = ">=1.35" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "ids-peak", marker = "(platform_machine == 'aarch64' and extra == 'ids') or (platform_machine == 'x86_64' and extra == 'ids')", specifier = ">=1.17" },
+    { name = "ids-peak-ipl", marker = "(platform_machine == 'aarch64' and extra == 'ids') or (platform_machine == 'x86_64' and extra == 'ids')", specifier = ">=1.18" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "opencv-python-headless", specifier = ">=4.10" },
     { name = "packaging", specifier = ">=23.0" },
@@ -187,7 +193,7 @@ requires-dist = [
     { name = "redis", specifier = ">=5.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
-provides-extras = ["picamera2"]
+provides-extras = ["picamera2", "ids"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -327,6 +333,43 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f5/08/8eea9d4b8302028f3abb2c0813953f7aec26d33b7a8960ed760e65ff29fa/idna-3.20.tar.gz", hash = "sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44", size = 216463, upload-time = "2026-09-17T14:11:04.752Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl", hash = "sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c", size = 69583, upload-time = "2026-09-17T14:11:03.168Z" },
+]
+
+[[package]]
+name = "ids-peak"
+version = "1.17.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ids-peak-common" },
+    { name = "ids-peak-ipl" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7c/86/2576db6d205962c668d0b9c5eccfe580e4bc2af67df0254381d37412d46a/ids_peak-1.17.0-cp310-abi3-manylinux_2_34_aarch64.whl", hash = "sha256:1c85902885e7825c753e85a134405003d793517b5cc09fc8a5535b558e4737ed", size = 4846612, upload-time = "2026-09-28T12:31:44.854Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/38/01aa43bf485808629dd4add9cbad16af388a53a54cd7fc61593a0443471c/ids_peak-1.17.0-cp310-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:19c7145559e5381acd72bf9df5d7f5d51650d165102676a0cba63f2d28784f6e", size = 5402250, upload-time = "2026-09-28T12:31:47.944Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/29/e74258113164e544888460a5ce826e5dea3d19696199127d48dab8c78cbe/ids_peak-1.17.0-cp310-abi3-win_amd64.whl", hash = "sha256:4d3fa7ed6a41818873d78b124171a9ae77a6c8439670bdf41e8c775ef17eda2d", size = 4627463, upload-time = "2026-09-28T12:31:51.115Z" },
+]
+
+[[package]]
+name = "ids-peak-common"
+version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d2/09/b0615c787f52bdd7658315869498eb5a560a1285e234f5d4a1d95da52645/ids_peak_common-2.1.0-py3-none-any.whl", hash = "sha256:0a53d3deab303914c213c5be8b4d9e12a8d87b07757a4af100b97cc4950f3d66", size = 35312, upload-time = "2026-09-28T12:32:00.068Z" },
+]
+
+[[package]]
+name = "ids-peak-ipl"
+version = "1.18.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ids-peak-common" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/91/2c/037d367411588eeb2bc460c90aef45bfceabf376b25b266cffce86440012/ids_peak_ipl-1.18.0-cp311-abi3-manylinux_2_34_aarch64.whl", hash = "sha256:2d582b45a82240aefce9c93f7be37faca658f3f0e2274cd728fc5d99e1db1a2d", size = 7220603, upload-time = "2026-09-28T12:31:29.245Z" },
+    { url = "https://files.pythonhosted.org/packages/60/cd/5abcc66ef63c1bd6ce602eb7700b05dea6c0e57f894ee42f635b653335dd/ids_peak_ipl-1.18.0-cp311-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:c2340366d2f369931f22b3987616598cce88ddaa59ee867dcaeda72e5b1aae6b", size = 7812909, upload-time = "2026-09-28T12:31:38.459Z" },
+    { url = "https://files.pythonhosted.org/packages/82/a9/3267bd0b9f9373e383a4359dd7a81a3b3ee2a09355e28371dcf22c292737/ids_peak_ipl-1.18.0-cp311-abi3-win_amd64.whl", hash = "sha256:e4a0ab29708c817113de0befcf2b377471f51fde0ccb48771e1da130ef1ca8d0", size = 7026462, upload-time = "2026-09-28T12:31:32.426Z" },
 ]
 
 [[package]]

@@ -99,7 +99,9 @@ export function CameraPicker({ onConfigChange }: { onConfigChange: (config: AppC
                 ? 'Any UVC/V4L2 webcam.'
                 : configured.backend === 'picamera2'
                   ? 'Raspberry Pi camera module.'
-                  : 'Synthetic frames — no hardware needed.'
+                  : configured.backend === 'ids_peak'
+                    ? 'IDS industrial camera (USB3 / GigE) through the IDS peak SDK.'
+                    : 'Synthetic frames — no hardware needed.'
             }
           >
             <select
@@ -123,7 +125,9 @@ export function CameraPicker({ onConfigChange }: { onConfigChange: (config: AppC
                 ? options.v4l2_devices.length > 0
                   ? 'Detected on this host.'
                   : 'No /dev/video* devices found — is the camera plugged in?'
-                : 'Sensor identifier for this backend.'
+                : configured.backend === 'ids_peak'
+                  ? 'Serial number of the camera, or "auto" for the first one found.'
+                  : 'Sensor identifier for this backend.'
             }
           >
             {configured.backend === 'opencv' && options.v4l2_devices.length > 0 ? (

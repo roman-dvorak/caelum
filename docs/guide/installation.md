@@ -44,7 +44,7 @@ curl -fsSL https://github.com/roman-dvorak/caelum/releases/latest/download/insta
 | Option | What it does |
 |---|---|
 | `--proxy` | Serves the web interface over **https** on ports 80 and 443 through nginx — recommended. See below. |
-| `--camera picamera2\|opencv\|mock` | Camera backend for a new configuration. Default: `picamera2` on a Raspberry Pi, `mock` elsewhere. `opencv` is a USB webcam. |
+| `--camera picamera2\|opencv\|ids_peak\|mock` | Camera backend for a new configuration. Default: `picamera2` on a Raspberry Pi, `mock` elsewhere. `opencv` is a USB webcam, `ids_peak` an [IDS industrial camera](/cameras/ids). |
 | `--wheel FILE\|URL` | Install this release file instead of the newest one — for offline machines. |
 | `--manifest URL` | Read releases from another [update channel](/guide/updates#update-channels-and-self-hosting). |
 | `--no-start` | Install everything, but don't start the service. |

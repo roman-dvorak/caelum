@@ -89,14 +89,18 @@ class CameraIdentityConfig(StrictModel):
 
 
 class CameraConfig(StrictModel):
-    backend: Literal["mock", "picamera2", "opencv"] = "mock"
+    backend: Literal["mock", "picamera2", "opencv", "ids_peak"] = "mock"
     # For "opencv": doubles as the V4L2 device selector — a bare index like
     # "0" opens /dev/video0, anything else is an explicit device path.
+    # For "ids_peak": the camera's serial number; "auto" (or the default)
+    # takes the first IDS camera found.
     sensor_id: str = "cam0"
     identity: CameraIdentityConfig = Field(default_factory=CameraIdentityConfig)
     resolution: tuple[int, int] = (4056, 3040)
     lens: LensConfig = Field(default_factory=LensConfig)
-    #: White balance — auto (camera-driven AWB) or fixed manual gains.
+    #: White balance — auto (camera-driven AWB) or fixed manual gains. Both
+    #: real backends capture single frames, which AWB can't converge on, so
+    #: they use the fixed gains either way.
     wb_auto: bool = True
     wb_red_gain: float = Field(default=1.0, ge=0.1, le=8.0)
     wb_blue_gain: float = Field(default=1.0, ge=0.1, le=8.0)

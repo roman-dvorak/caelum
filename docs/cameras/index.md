@@ -1,5 +1,5 @@
 ---
-description: 'Cameras supported by caelum: the AstroMeters AMASC01 allsky camera, DIY builds, and the picamera2, OpenCV and mock backends.'
+description: 'Cameras supported by caelum: the AstroMeters AMASC01 allsky camera, DIY builds, IDS industrial cameras, and the picamera2, IDS peak, OpenCV and mock backends.'
 ---
 
 # Supported cameras
@@ -13,6 +13,7 @@ derivatives, upload — is the same whichever camera produced it.
 |---|---|---|---|---|---|
 | [**AMASC01**](/cameras/amasc01) | Finished outdoor allsky camera by AstroMeters | Sony IMX477, 180° fisheye | `picamera2` | Included: heated dome, ventilation, PoE+ | Maintained and tested by AstroMeters |
 | [**DIY camera**](/cameras/diy) | Your own build from off-the-shelf parts | Raspberry Pi camera module or UVC webcam | `picamera2`, `opencv` | Up to you | Community, best effort |
+| [**IDS camera**](/cameras/ids) | Industrial USB3 camera with your own optics and housing | e.g. U3-34L0XCP: Sony IMX676, 12.4 MP, exposures to 120 s | `ids_peak` | Up to you | Experimental |
 
 <div class="support-box">
   <img src="/images/amasc01/amasc01_product_main.webp" alt="AMASC01 allsky camera">
@@ -31,6 +32,7 @@ derivatives, upload — is the same whichever camera produced it.
 | Backend | Hardware | Status |
 |---|---|---|
 | `picamera2` | Raspberry Pi camera modules via libcamera (HQ camera / IMX477 and others) | Primary target; used on AMASC01 |
+| `ids_peak` | IDS industrial cameras (uEye+) via the IDS peak SDK | Experimental; written for the U3-34L0XCP (IMX676) — see [IDS cameras](/cameras/ids) |
 | `opencv` | Any UVC/V4L2 webcam | For testing the pipeline; manual exposure support varies by driver |
 | `mock` | None — synthetic frames | Development and CI |
 

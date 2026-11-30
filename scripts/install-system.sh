@@ -30,10 +30,12 @@ Re-running it upgrades; configuration, accounts and data are kept.
 Installation:
   --wheel FILE|URL      install this wheel instead of the newest in the manifest
   --manifest URL        release manifest to read (default: latest GitHub release)
-  --camera BACKEND      picamera2 | opencv | mock — only used to seed a new
-                        config.json (default: picamera2 on a Raspberry Pi,
-                        mock elsewhere); picamera2 also selects the apt camera
-                        stack and the numpy pins that go with it
+  --camera BACKEND      picamera2 | opencv | ids_peak | mock — only used to
+                        seed a new config.json (default: picamera2 on a
+                        Raspberry Pi, mock elsewhere); picamera2 also selects
+                        the apt camera stack and the numpy pins that go with
+                        it, ids_peak the IDS peak Python bindings (the IDS
+                        peak SDK itself is installed separately)
   --user NAME           service account (default: caelum)
   --proxy               serve the web UI on ports 80 and 443 through nginx with
                         a self-signed certificate; caelum itself then listens on
@@ -186,10 +188,14 @@ if [[ -d "$PREFIX/.git" ]]; then
   exit 1
 fi
 
+if [[ -z "$CAMERA" ]] && grep -qs '"backend": *"ids_peak"' "$CONFIG_DIR/config.json" 2>/dev/null; then
+  # Upgrading an IDS camera: it needs its bindings in the new release too.
+  CAMERA=ids_peak
+fi
 if [[ -z "$CAMERA" ]]; then
   if grep -qs "Raspberry Pi" /proc/device-tree/model; then CAMERA=picamera2; else CAMERA=mock; fi
 fi
-case "$CAMERA" in picamera2|opencv|mock) ;; *) echo "bad --camera: $CAMERA" >&2; exit 64 ;; esac
+case "$CAMERA" in picamera2|opencv|ids_peak|mock) ;; *) echo "bad --camera: $CAMERA" >&2; exit 64 ;; esac
 is_num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 for v in LAT LON ELEVATION; do
   [[ -z "${!v}" ]] || is_num "${!v}" || { echo "bad --${v,,}: ${!v}" >&2; exit 64; }
@@ -213,6 +219,15 @@ echo "==> System packages"
 PKGS=(python3 python3-venv redis-server curl unzip openssh-client)
 # libcamera has no PyPI wheel — apt's picamera2 is the only way to get it.
 if [[ "$CAMERA" == picamera2 ]]; then PKGS+=(python3-picamera2); fi
+# The venv sees apt's Python packages (and takes the numpy pins they need).
+SYSTEM_SITE=0
+if [[ "$CAMERA" == picamera2 ]]; then SYSTEM_SITE=1; fi
+# An IDS camera's raw frames are written as DNG by PiDNG, which only
+# Raspberry Pi OS packages (picamera2 pulls it in by itself).
+if [[ "$CAMERA" == ids_peak ]] && apt-cache show python3-pidng >/dev/null 2>&1; then
+  PKGS+=(python3-pidng)
+  SYSTEM_SITE=1
+fi
 if [[ $PROXY -eq 1 ]]; then
   # Checked before installing nginx, whose default site wants port 80 too.
   if ss -ltnpH 'sport = :80 or sport = :443' | grep -qv nginx; then
@@ -286,7 +301,10 @@ else
   WHEEL="$RELEASE/$(basename "$WHEEL")"
   VENV_ARGS=()
   PIP_ARGS=()
-  if [[ "$CAMERA" == picamera2 ]]; then
+  EXTRAS=""
+  # The IDS peak bindings come from PyPI, as the wheel's "ids" extra.
+  if [[ "$CAMERA" == ids_peak ]]; then EXTRAS="[ids]"; fi
+  if [[ $SYSTEM_SITE -eq 1 ]]; then
     # apt's picamera2 is built against the system numpy; the wheel carries
     # the matching pins (caelum/constraints-rpi.txt).
     VENV_ARGS+=(--system-site-packages)
@@ -295,7 +313,7 @@ else
   fi
   as_svc() { runuser -u "$SVC_USER" -- env HOME="$DATA_DIR" "$@"; }
   as_svc python3 -m venv "${VENV_ARGS[@]}" "$RELEASE/venv"
-  as_svc "$RELEASE/venv/bin/pip" install -q --disable-pip-version-check "${PIP_ARGS[@]}" "$WHEEL"
+  as_svc "$RELEASE/venv/bin/pip" install -q --disable-pip-version-check "${PIP_ARGS[@]}" "$WHEEL$EXTRAS"
   as_svc "$RELEASE/venv/bin/python" -c "import caelum.main"
   rm -f "$WHEEL"
 
