@@ -201,6 +201,93 @@ def test_stored_config_with_an_invalid_value_is_still_refused(tmp_path):
         store_disk.read(tmp_path / "config.json")
 
 
+def _stored_by(version: str | None, path: Path) -> dict:
+    """A stored config with values only some other release accepts."""
+    data = AppConfig().model_dump(mode="json")
+    if version is not None:
+        data["caelum_version"] = version
+    data["location"]["lat"] = 49.5
+    data["camera"]["identity"]["name"] = "Lhota 1"
+    data["update"]["channel"] = "beta"  # a choice this release does not have
+    data["auth"]["session_ttl_hours"] = "forever"  # another type
+    data["camera"]["lens"]["fov_deg"] = 400.0  # outside this release's range
+    data["location"]["future_key"] = 1
+    path.write_text(json.dumps(data))
+    return data
+
+
+def test_downgrade_keeps_every_setting_this_release_accepts(tmp_path, caplog):
+    """A config written by a newer release: what this one knows and accepts
+    stays; a value it does not accept puts that one setting back at its
+    default instead of keeping caelum from starting."""
+    _stored_by("999.0.0", tmp_path / "config.json")
+    with caplog.at_level("WARNING"):
+        config = store_disk.read(tmp_path / "config.json")
+
+    defaults = AppConfig()
+    assert config.location.lat == 49.5
+    assert config.camera.identity.name == "Lhota 1"
+    assert config.update.channel == defaults.update.channel
+    assert config.auth.session_ttl_hours == defaults.auth.session_ttl_hours
+    assert config.camera.lens.fov_deg == defaults.camera.lens.fov_deg
+    # Only the offending settings are touched, not their sections.
+    assert config.camera.lens.radius == defaults.camera.lens.radius
+    assert config.update.manifest_url == defaults.update.manifest_url
+    log = caplog.text
+    assert "written by caelum 999.0.0" in log
+    for path in ("update.channel", "auth.session_ttl_hours", "camera.lens.fov_deg"):
+        assert path in log
+    assert "does not know: location.future_key" in log
+
+
+@pytest.mark.parametrize("written_by", [None, "0.0.1", "not a version"])
+def test_invalid_values_are_only_forgiven_on_a_downgrade(tmp_path, written_by):
+    """From this release or an older one, the same document is a broken file
+    (or a release that cannot read its predecessor's config) — refused."""
+    _stored_by(written_by, tmp_path / "config.json")
+    with pytest.raises(ValidationError):
+        store_disk.read(tmp_path / "config.json")
+
+
+async def test_stored_config_names_the_release_that_wrote_it(tmp_path):
+    from caelum import __version__
+
+    _stored_by("999.0.0", tmp_path / "config.json")
+    mgr = ConfigManager(
+        disk_path=tmp_path / "config.json",
+        default_path=None,
+        redis_url="redis://127.0.0.1:1/0",
+        key_prefix="caelumtest",
+    )
+    await mgr.start()
+    try:
+        # Rewritten at start: from here on it is this release's own document.
+        on_disk = json.loads((tmp_path / "config.json").read_text())
+        assert on_disk["caelum_version"] == __version__
+        assert on_disk["location"]["lat"] == 49.5
+        assert on_disk["update"]["channel"] == "stable"
+        # The stamp belongs to the stored document, not to the settings.
+        assert "caelum_version" not in mgr.current.model_dump()
+        assert store_disk.read(tmp_path / "config.json") == mgr.current
+    finally:
+        await mgr.stop()
+
+
+def test_downgrade_resets_a_list_whose_item_cannot_be_narrowed_down():
+    from caelum.config.schema import _stored_entry
+
+    data = {"section": {"items": [{"a": 1}, "bad"], "keep": 1}}
+    # An invalid field of an item: that field.
+    assert _stored_entry(data, ("section", "items", 0, "a"))[2] == "section.items.0.a"
+    # A scalar item, or an item missing a required key: the list.
+    assert _stored_entry(data, ("section", "items", 1))[2] == "section.items"
+    assert _stored_entry(data, ("section", "items", 0, "required"))[2] == "section.items"
+    # A union branch label is not an entry.
+    assert _stored_entry(data, ("section", "keep", "int"))[2] == "section.keep"
+    # A required key missing at the top has nothing to fall back to.
+    assert _stored_entry(data, ("required",)) is None
+
+
 async def test_updates_still_refuse_unknown_settings(tmp_path):
     mgr = ConfigManager(
         disk_path=tmp_path / "config.json",

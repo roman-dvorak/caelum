@@ -12,7 +12,10 @@ import logging
 import math
 from typing import Any, Literal
 
+from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from caelum import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -528,30 +531,93 @@ def _add_new_builtin_plugins(data: Any) -> Any:
     return data
 
 
+#: Beside the settings, a stored document names the caelum version that wrote
+#: it. Not a setting (it never reaches AppConfig, the API or an export): it is
+#: how `load_stored` recognises a downgrade.
+_WRITTEN_BY = "caelum_version"
+
+
+def dump_stored(config: AppConfig, indent: int | None = None) -> str:
+    """`config` as this install stores it (disk, Redis) — see `load_stored`."""
+    document = {_WRITTEN_BY: __version__, **config.model_dump(mode="json")}
+    return json.dumps(document, indent=indent, ensure_ascii=False)
+
+
+def _written_by_newer_release(written_by: Any) -> bool:
+    try:
+        return Version(written_by) > Version(__version__)
+    except (InvalidVersion, TypeError):
+        return False
+
+
+def _stored_entry(data: dict, loc: tuple) -> tuple[dict, str, str] | None:
+    """The innermost entry of the stored document a validation error at
+    `loc` is about, as (the dict holding it, its key, its dotted path).
+
+    Elements of `loc` that name no entry are passed over: a required key
+    that is missing (the entry is then the object lacking it) and the labels
+    pydantic adds for the branches of a union. An error inside a list item
+    that cannot be narrowed to one of the item's keys is about the list."""
+    entry = None
+    node: Any = data
+    path: list[str] = []
+    for key in loc:
+        if isinstance(node, dict) and key in node:
+            path.append(str(key))
+            entry = (node, key, ".".join(path))
+            node = node[key]
+        elif isinstance(node, list) and isinstance(key, int) and 0 <= key < len(node):
+            path.append(str(key))
+            node = node[key]
+    return entry
+
+
 def load_stored(raw: str) -> AppConfig:
     """Load a config this install stored itself (disk, Redis) — leniently.
 
     A newer release writes every setting it knows into config.json on its
     first start. After a rollback (automatic or by hand) the older release
     would refuse those settings as unknown keys and not start at all; here
-    they are dropped with a warning instead. Anything else invalid still
-    raises, and API writes and imports stay strict."""
-    data = _add_new_builtin_plugins(json.loads(raw))
-    dropped: list[str] = []
+    they are dropped with a warning instead.
+
+    A setting both releases know can still hold a value only the newer one
+    accepts (a new choice, a wider range). When the document says a newer
+    release wrote it, such a setting goes back to its default, alone:
+    everything this release does accept is kept as it was.
+
+    Anything invalid in a document of this release's own (or an older one's)
+    still raises — that is a broken file or a release that cannot read its
+    predecessor's config, and starting on guessed values would hide either.
+    API writes and imports stay strict."""
+    data = json.loads(raw)
+    written_by = data.pop(_WRITTEN_BY, None) if isinstance(data, dict) else None
+    downgrade = _written_by_newer_release(written_by)
+    data = _add_new_builtin_plugins(data)
+    unknown: list[str] = []
+    reset: list[str] = []
     while True:
         try:
             config = AppConfig.model_validate(data)
             break
         except ValidationError as exc:
-            extras = [e["loc"] for e in exc.errors() if e["type"] == "extra_forbidden"]
-            if not extras or not isinstance(data, dict):
+            # One error at a time: removing an entry can settle (or move)
+            # the ones reported after it.
+            error = exc.errors()[0]
+            is_unknown = error["type"] == "extra_forbidden"
+            entry = _stored_entry(data, error["loc"]) if isinstance(data, dict) else None
+            if entry is None or not (is_unknown or downgrade):
                 raise
-            for loc in extras:
-                parent = data
-                for key in loc[:-1]:
-                    parent = parent[key]
-                parent.pop(loc[-1], None)
-                dropped.append(".".join(str(k) for k in loc))
-    if dropped:
-        logger.warning("Ignoring config settings this release does not know: %s", ", ".join(dropped))
+            parent, key, path = entry
+            del parent[key]
+            (unknown if is_unknown else reset).append(path)
+    if unknown:
+        logger.warning("Ignoring config settings this release does not know: %s", ", ".join(unknown))
+    if reset:
+        logger.warning(
+            "The config was written by caelum %s, newer than this %s. Settings whose values this release "
+            "does not accept are back at their defaults: %s",
+            written_by,
+            __version__,
+            ", ".join(reset),
+        )
     return config

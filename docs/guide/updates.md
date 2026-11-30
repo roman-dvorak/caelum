@@ -134,16 +134,29 @@ options the release notes recommend — use a small partial JSON file and
 [Configuration files](/guide/config-files).
 
 ::: info Going back to an older release
-After a rollback — automatic or by hand — the older release finds settings
-in `config.json` that only the newer release knows. It ignores them, logs
-*Ignoring config settings this release does not know: …* and starts
-normally; every other setting is kept. The ignored values are gone, though:
-updating again brings those settings back with their defaults. If you changed
+After a rollback — automatic or by hand, or after returning from a nightly
+build to a stable release — the older release reads a `config.json` the
+newer one wrote. It keeps every setting it knows whose value it accepts, and
+starts normally. Two kinds of settings do not carry over:
+
+- **Settings only the newer release knows** are ignored, with the log line
+  *Ignoring config settings this release does not know: …*
+- **Settings both know, with a value only the newer release accepts** (a
+  choice added later, a wider range) go back to their defaults — that one
+  setting, not its section — with the log line *The config was written by
+  caelum x.y.z, newer than this … Settings whose values this release does
+  not accept are back at their defaults: …*
+
+Both are listed in **Logs** right after the start. Those values are gone:
+updating again brings the settings back with their defaults. If you changed
 any of them, the export made before the update has the values.
 
-Releases up to 0.5.4 do not do this yet and refuse such a file. Going back
-to one of them, restore the export made before the update as
-`/etc/caelum/config.json` if it does not start.
+The older release has to be able to do this itself: unknown settings are
+ignored from 0.5.5 on, values are reset by releases after 0.6.2. Up to
+0.6.2 a value the release does not accept keeps it from starting, and up to
+0.5.4 so does an unknown setting — going back to one of those, restore the
+export made before the update as `/etc/caelum/config.json` if it does not
+start.
 :::
 
 ## When something goes wrong
