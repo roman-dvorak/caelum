@@ -76,6 +76,7 @@ Options (pass after `bash -s --`):
 | --- | --- |
 | `--camera picamera2\|opencv\|ids_peak\|mock` | camera backend for a *new* config; default `picamera2` on a Raspberry Pi, `mock` elsewhere; `ids_peak` (IDS industrial cameras) also installs the IDS peak Python bindings — see `docs/cameras/ids.md` |
 | `--wheel FILE\|URL` | install this wheel instead of the newest release |
+| `--channel stable\|nightly` | update channel to install from and to follow afterwards (default `stable`; the installer at `…/releases/download/nightly/install.sh` defaults to `nightly`) |
 | `--manifest URL` | read releases from another manifest (self-hosted channel) |
 | `--user NAME` | service account name (default `caelum`) |
 | `--proxy` | serve the web UI on ports 80 and 443 through nginx (self-signed certificate for the host's name, not its address, which may change); caelum then listens on `127.0.0.1:8000` only. Replace `/etc/caelum/tls/caelum.{crt,key}` with a real certificate to drop the browser warning |
@@ -104,11 +105,20 @@ the fourth rolls `current` back to `previous` — no SSH needed; the System page
 reports the rollback. A release that has run healthy for a minute removes all
 but the current and previous releases.
 
-Releases come from `update.manifest_url` (default: the latest GitHub
-release). Hosting an update channel elsewhere means copying a release's
-`manifest.json` and wheel to any static web server and pointing that setting
-at it — wheel paths in the manifest are relative to it, so `…/stable/` and
-`…/beta/` channels are just two URLs.
+There are two update channels, and each camera follows one — the **Channel**
+switch on the same page, or `update.channel` in the config:
+
+| Channel | Releases | Manifest (setting → default) |
+| --- | --- | --- |
+| `stable` (default) | tagged releases, `0.6.3` | `update.manifest_url` → the latest GitHub release |
+| `nightly` | a build of master every night it changed, `0.6.3.dev202611300217` | `update.nightly_manifest_url` → the rolling `nightly` pre-release on GitHub |
+
+A nightly version is the next patch release's `.dev<UTC date and time>`, so it
+sorts after the last stable release and before the next one: a camera
+switched back to `stable` keeps its nightly build until the next stable
+release is out. Hosting a channel elsewhere means copying a release's
+`manifest.json` and wheel to any static web server and pointing the channel's
+setting at it — wheel paths in the manifest are relative to it.
 
 From the command line, re-running the installer with a newer release does the
 same. The apt packages underneath (Python, picamera2, Redis) are updated with
@@ -200,7 +210,15 @@ git push origin v0.2.1
 `.github/workflows/release.yml` runs the tests, builds with
 `scripts/build-release.sh` (web UI → wheel → `manifest.json`, `install.sh`,
 `SHA256SUMS` in `dist/`) and attaches those files to a GitHub release. Running
-the script locally produces the same files.
+the script locally produces the same files. This is the **stable** channel.
+
+The **nightly** channel needs no action: `.github/workflows/nightly.yml` runs
+every night (and on demand from the Actions tab), and when master has changed
+since the last nightly it runs the tests, builds with
+`scripts/build-release.sh --channel nightly` and replaces the assets of the
+rolling `nightly` pre-release. The commit subjects since the last stable tag
+become the release notes cameras show. If the tests fail nothing is
+published.
 
 #### Testing with a real webcam
 

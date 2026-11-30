@@ -245,11 +245,11 @@ The SSH key itself is not part of the configuration — see
 A plugin's `settings` is an object too, so a single option inside it can be
 changed the same way. See [Plugins](/guide/plugins) for the options.
 
-**Release channel** — follow a different update manifest (see
-[Updates](/guide/updates#update-channels-and-self-hosting)):
+**Release channel** — follow the nightly builds instead of stable releases
+(see [Updates](/guide/updates#stable-and-nightly)):
 
 ```json
-{ "update": { "manifest_url": "https://example.org/caelum/beta/manifest.json" } }
+{ "update": { "channel": "nightly" } }
 ```
 
 **Several sections at once** — any of the above can be combined in one file:

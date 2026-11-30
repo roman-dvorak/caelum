@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from caelum.config.schema import UpdateConfig
 from caelum.update import releases
 from caelum.update.job import Updater
 from caelum.update.manifest import ManifestError, latest_newer, parse_manifest
@@ -43,6 +44,52 @@ def test_manifest_refuses_unverifiable_or_insecure_releases():
         parse_manifest(
             {"releases": [{"version": "1.0.0", "wheel": "file:///tmp/c.whl", "sha256": _SHA}]}, url
         )
+
+
+def test_nightly_builds_sort_between_the_stable_releases_around_them():
+    """scripts/build-release.sh --channel nightly versions a build as the
+    next patch release's .dev<date and time>."""
+    nightlies = ["0.6.3.dev202611300217", "0.6.3.dev202612010217"]
+    found = parse_manifest(
+        {"releases": [{"version": v, "wheel": f"caelum-{v}-py3-none-any.whl", "sha256": _SHA} for v in nightlies]},
+        "https://example.org/caelum/nightly/manifest.json",
+    )
+    assert latest_newer(found, "0.6.2").version == "0.6.3.dev202612010217"
+    assert latest_newer(found, "0.6.3.dev202611300217").version == "0.6.3.dev202612010217"
+    # A camera on the stable release that follows is not taken back to a nightly.
+    assert latest_newer(found, "0.6.3") is None
+    # ... and that release is an update for a camera running a nightly.
+    stable = parse_manifest(
+        {"releases": [{"version": "0.6.3", "wheel": "caelum-0.6.3-py3-none-any.whl", "sha256": _SHA}]},
+        "https://example.org/caelum/stable/manifest.json",
+    )
+    assert latest_newer(stable, "0.6.3.dev202612010217").version == "0.6.3"
+
+
+def test_channel_selects_the_manifest():
+    config = UpdateConfig(
+        manifest_url="https://example.org/stable.json", nightly_manifest_url="https://example.org/nightly.json"
+    )
+    assert config.channel == "stable"
+    assert config.active_manifest_url == "https://example.org/stable.json"
+    config.channel = "nightly"
+    assert config.active_manifest_url == "https://example.org/nightly.json"
+
+
+def test_a_check_is_forgotten_when_the_camera_follows_another_channel(tmp_path, monkeypatch):
+    from caelum.update import manifest
+
+    nightly = manifest.Release("9.9.9.dev1", "https://example.org/n/caelum-9.9.9.dev1-py3-none-any.whl", _SHA, "")
+    monkeypatch.setattr(manifest, "fetch_manifest", lambda _url: [nightly])
+    updater = Updater(releases.ReleaseLayout(tmp_path), request_restart=lambda: None)
+    updater.check("https://example.org/n/manifest.json")
+    assert updater.available == nightly
+
+    updater.forget_check_of_other("https://example.org/n/manifest.json")
+    assert updater.available == nightly
+    # Switched to stable: the nightly found before must not be installable as its update.
+    updater.forget_check_of_other("https://example.org/s/manifest.json")
+    assert updater.available is None and updater.checked_at is None
 
 
 def _fake_release(root: Path, version: str, exit_code: int) -> None:

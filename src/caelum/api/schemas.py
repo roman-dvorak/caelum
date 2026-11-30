@@ -436,6 +436,8 @@ class UpdateStatusResponse(BaseModel):
     #: False outside an install made by scripts/install-system.sh — the UI
     #: then shows the version only, with no update controls.
     managed: bool
+    #: The update channel the camera follows (update.channel) and its manifest.
+    channel: Literal["stable", "nightly"]
     manifest_url: str
     available: UpdateAvailable | None = None
     checked_at: str | None = None

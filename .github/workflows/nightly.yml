@@ -1,0 +1,119 @@
+# The nightly update channel: a development build of master, every night
+# master has changed.
+#
+# The build is published on one rolling pre-release, tag `nightly`, whose
+# assets are replaced each time — so the channel's manifest keeps one URL,
+# .../releases/download/nightly/manifest.json (the default
+# update.nightly_manifest_url), and "latest" stays the newest stable release.
+# Cameras follow it with update.channel = "nightly".
+#
+# Versions are X.Y.Z.dev<UTC date and time> of the next patch release (see
+# scripts/build-release.sh --channel nightly): newer than the last stable
+# release, older than the next one.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if master has not changed since the last nightly
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+
+jobs:
+  nightly:
+    # Forks inherit the schedule, and a manual run can start from any branch;
+    # what cameras install comes from this repository's default branch only.
+    if: >-
+      github.repository == 'roman-dvorak/caelum' &&
+      (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history and tags: the last nightly and the last stable
+          # release are looked up below.
+          fetch-depth: 0
+
+      - name: Anything new since the last nightly?
+        id: changes
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          last="$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)"
+          if [ "$last" = "$GITHUB_SHA" ] && [ "$FORCE" != "true" ]; then
+            echo "nightly is already built from $GITHUB_SHA — nothing to do"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.changes.outputs.build == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.changes.outputs.build == 'true'
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.build == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      # A nightly is untested by people, not by CI: a red master publishes
+      # nothing and cameras stay on the previous build.
+      - name: Test
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          # tests/conftest.py starts a throwaway redis-server per test.
+          sudo apt-get install -y -qq redis-server
+          uv sync --group dev
+          uv run pytest -q
+
+      - name: Build
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          # Shown in the camera's update dialog.
+          stable="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+          {
+            echo "Nightly build of $(git rev-parse --short HEAD), $(date -u +%F). A development build — not tested like a release."
+            if [ -n "$stable" ] && [ -n "$(git log --no-merges --format=%s "$stable..HEAD" | head -n 1)" ]; then
+              echo
+              echo "Changes since $stable:"
+              git log --no-merges --format='- %s' "$stable..HEAD" | head -n 30
+            fi
+          } > "$RUNNER_TEMP/notes.txt"
+          scripts/build-release.sh --channel nightly --notes "$(cat "$RUNNER_TEMP/notes.txt")"
+
+      # The wheel goes up before the manifest that names it, and the tag
+      # moves last: a run that fails half-way leaves the channel on a
+      # complete build, and the next run tries again.
+      - name: Publish
+        if: steps.changes.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wheel="$(cd dist && ls caelum-*.whl)"
+          version="$(echo "$wheel" | sed -n 's/^caelum-\([^-]*\)-.*\.whl$/\1/p')"
+          if ! gh release view nightly >/dev/null 2>&1; then
+            gh release create nightly --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "caelum nightly" --notes "The nightly update channel."
+          fi
+          gh release upload nightly "dist/$wheel" --clobber
+          gh release upload nightly dist/manifest.json dist/install.sh dist/SHA256SUMS --clobber
+          gh release view nightly --json assets --jq '.assets[].name' \
+            | { grep '\.whl$' || true; } | { grep -vxF "$wheel" || true; } \
+            | while read -r old; do gh release delete-asset nightly "$old" --yes; done
+          gh release edit nightly --prerelease --latest=false \
+            --title "caelum nightly $version" --notes-file "$RUNNER_TEMP/notes.txt"
+          git tag -f nightly "$GITHUB_SHA"
+          git push -f origin refs/tags/nightly

@@ -46,10 +46,19 @@ curl -fsSL https://github.com/roman-dvorak/caelum/releases/latest/download/insta
 | `--proxy` | Serves the web interface over **https** on ports 80 and 443 through nginx — recommended. See below. |
 | `--camera picamera2\|opencv\|ids_peak\|mock` | Camera backend for a new configuration. Default: `picamera2` on a Raspberry Pi, `mock` elsewhere. `opencv` is a USB webcam, `ids_peak` an [IDS industrial camera](/cameras/ids). |
 | `--wheel FILE\|URL` | Install this release file instead of the newest one — for offline machines. |
-| `--manifest URL` | Read releases from another [update channel](/guide/updates#update-channels-and-self-hosting). |
+| `--channel stable\|nightly` | The [update channel](/guide/updates#stable-and-nightly) to install from and to follow afterwards. Default: stable. |
+| `--manifest URL` | Read releases from a [self-hosted channel](/guide/updates#update-channels-and-self-hosting). |
 | `--no-start` | Install everything, but don't start the service. |
 | `--report` | Install nothing, only print the report on the installed camera — see below. |
 | `-h`, `--help` | List all options. |
+
+To install a test camera from the **nightly** channel — development builds,
+see [Stable and nightly](/guide/updates#stable-and-nightly) — use that
+channel's installer; the camera then follows nightly builds:
+
+```bash
+curl -fsSL https://github.com/roman-dvorak/caelum/releases/download/nightly/install.sh | sudo bash
+```
 
 ### Setting up one camera of several
 

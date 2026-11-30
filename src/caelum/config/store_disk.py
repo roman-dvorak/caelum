@@ -6,7 +6,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from .schema import AppConfig, load_stored
+from .schema import AppConfig, dump_stored, load_stored
 
 
 def read(path: Path) -> AppConfig | None:
@@ -20,7 +20,7 @@ def write(path: Path, config: AppConfig) -> None:
     leaves either the old or the new file intact, never a truncated one —
     important on an SD card that can lose power at any moment."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = config.model_dump_json(indent=2)
+    payload = dump_stored(config, indent=2)
     fd, tmp_path = tempfile.mkstemp(prefix=".config-", suffix=".json.tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as f:

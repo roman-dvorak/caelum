@@ -1,9 +1,11 @@
-# Push a tag matching pyproject's version to publish a release:
+# The stable update channel. Push a tag matching pyproject's version to
+# publish a release:
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
 # The release's assets are what cameras update from: the default
 # update.manifest_url is .../releases/latest/download/manifest.json.
+# Development builds of master are the nightly channel — see nightly.yml.
 name: Release
 
 on:
@@ -74,4 +76,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "caelum $GITHUB_REF_NAME" --generate-notes
+        run: |
+          # The changelog runs from the previous stable release — named here,
+          # as the rolling `nightly` tag is usually the nearer one.
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          case "$previous" in v*) ;; *) previous="" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "caelum $GITHUB_REF_NAME" --latest \
+            --generate-notes ${previous:+--notes-start-tag "$previous"}

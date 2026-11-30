@@ -169,7 +169,9 @@
     "terminal_enabled": true
   },
   "update": {
-    "manifest_url": "https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json"
+    "channel": "stable",
+    "manifest_url": "https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json",
+    "nightly_manifest_url": "https://github.com/roman-dvorak/caelum/releases/download/nightly/manifest.json"
   },
   "plugins": {
     "keogram": {

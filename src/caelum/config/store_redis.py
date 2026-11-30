@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 
 import redis.asyncio as redis
 
-from .schema import AppConfig, load_stored
+from .schema import AppConfig, dump_stored, load_stored
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ async def read(client: redis.Redis, key_prefix: str) -> AppConfig | None:
 
 async def write(client: redis.Redis, key_prefix: str, config: AppConfig) -> None:
     async with client.pipeline(transaction=True) as pipe:
-        pipe.set(_config_key(key_prefix), config.model_dump_json())
+        pipe.set(_config_key(key_prefix), dump_stored(config))
         pipe.set(_version_key(key_prefix), config.config_version)
         await pipe.execute()
 
