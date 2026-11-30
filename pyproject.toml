@@ -67,6 +67,13 @@ Issues = "https://github.com/roman-dvorak/caelum/issues"
 picamera2 = [
     "picamera2>=0.3.20; platform_machine=='aarch64' or platform_machine=='armv7l'",
 ]
+# IDS industrial cameras (the "ids_peak" backend). The bindings alone are not
+# enough: the IDS peak SDK supplies the GenTL producer and the udev rule —
+# see docs/cameras/ids.md.
+ids = [
+    "ids_peak>=1.17; platform_machine=='x86_64' or platform_machine=='aarch64'",
+    "ids_peak_ipl>=1.18; platform_machine=='x86_64' or platform_machine=='aarch64'",
+]
 
 [dependency-groups]
 dev = [

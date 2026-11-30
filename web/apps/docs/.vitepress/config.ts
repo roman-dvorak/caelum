@@ -151,6 +151,7 @@ export default withMermaid(defineConfig({
             { text: 'Supported cameras', link: '/cameras/' },
             { text: 'AMASC01', link: '/cameras/amasc01' },
             { text: 'DIY cameras', link: '/cameras/diy' },
+            { text: 'IDS cameras', link: '/cameras/ids' },
           ],
         },
       ],

@@ -14,6 +14,7 @@ file names here must stay in sync with it.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -29,6 +30,8 @@ RELEASES_DIR_ENV = "CAELUM_RELEASES_DIR"
 
 _WHEEL_NAME = re.compile(r"^caelum-(?P<version>[^-]+)-[^-]+-[^-]+-[^-]+\.whl$")
 _CONSTRAINTS_IN_WHEEL = "caelum/constraints-rpi.txt"
+#: The wheel's optional extras that pip installs, and a module each brings.
+_EXTRA_MODULES = {"ids": "ids_peak"}
 
 
 class UpdateError(Exception):
@@ -131,13 +134,23 @@ def _run(cmd: list[str], log: Callable[[str], None]) -> None:
         raise UpdateError(f"{Path(cmd[0]).name} exited with status {proc.returncode}")
 
 
+def _installed_extras() -> str:
+    """The wheel's optional extras this (running) release has, as pip's
+    `[a,b]` suffix — a camera whose bindings come from PyPI must still have
+    them after an update. picamera2 is not one of them: it comes from apt."""
+    extras = [extra for extra, module in _EXTRA_MODULES.items() if importlib.util.find_spec(module) is not None]
+    return f"[{','.join(extras)}]" if extras else ""
+
+
 def install_release(layout: ReleaseLayout, wheel: Path, log: Callable[[str], None]) -> str:
     """Install `wheel` into its own venv next to the running release.
 
     The new venv mirrors the current one's base interpreter and its
     `--system-site-packages` flag — that flag is how a Raspberry Pi install
     sees apt's picamera2, and it is exactly when the wheel's own numpy pins
-    (constraints-rpi.txt, read from the *new* wheel) must apply.
+    (constraints-rpi.txt, read from the *new* wheel) must apply. It also
+    mirrors the optional extras the running release was installed with
+    (`_installed_extras`).
     """
     version = wheel_version(wheel)
     if version == layout.version_of(layout.current):
@@ -171,7 +184,7 @@ def install_release(layout: ReleaseLayout, wheel: Path, log: Callable[[str], Non
             with zipfile.ZipFile(wheel) as zf:
                 constraints.write_bytes(zf.read(_CONSTRAINTS_IN_WHEEL))
             pip_cmd += ["-c", str(constraints)]
-        _run([*pip_cmd, str(wheel)], log)
+        _run([*pip_cmd, f"{wheel}{_installed_extras()}"], log)
 
         # Imports the whole app (every route, worker, camera backend) — the
         # cheapest check that catches a wheel incompatible with this system.

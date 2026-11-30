@@ -37,7 +37,7 @@ def get_camera_options(
     """
     active = worker.camera_config
     return CameraOptionsResponse(
-        backends=["mock", "picamera2", "opencv"],
+        backends=["mock", "picamera2", "opencv", "ids_peak"],
         v4l2_devices=sorted(glob.glob("/dev/video*")),
         configured=config_manager.current.camera,
         active=active,

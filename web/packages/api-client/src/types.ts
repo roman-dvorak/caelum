@@ -276,7 +276,7 @@ export interface CameraIdentityConfig {
 }
 
 export interface CameraConfig {
-  backend: 'mock' | 'picamera2' | string
+  backend: 'mock' | 'picamera2' | 'opencv' | 'ids_peak' | string
   sensor_id: string
   identity: CameraIdentityConfig
   resolution: [number, number]
