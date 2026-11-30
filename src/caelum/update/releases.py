@@ -14,12 +14,14 @@ file names here must stay in sync with it.
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -140,6 +142,43 @@ def _installed_extras() -> str:
     them after an update. picamera2 is not one of them: it comes from apt."""
     extras = [extra for extra, module in _EXTRA_MODULES.items() if importlib.util.find_spec(module) is not None]
     return f"[{','.join(extras)}]" if extras else ""
+
+
+def extra_requirements(extra: str) -> list[str]:
+    """What the installed caelum's optional `extra` asks for on this
+    machine, as pip requirement strings — empty where its markers rule this
+    architecture out."""
+    from packaging.requirements import Requirement
+
+    found = []
+    for line in importlib.metadata.requires("caelum") or []:
+        requirement = Requirement(line)
+        if requirement.marker is not None and "extra" in str(requirement.marker):
+            if requirement.marker.evaluate({"extra": extra}):
+                found.append(f"{requirement.name}{requirement.specifier}")
+    return found
+
+
+def install_extra(extra: str, log: Callable[[str], None]) -> None:
+    """Add one of the wheel's optional extras to the *running* release's
+    venv — for a camera selected after the install, whose bindings the
+    installer therefore never put there. Later updates keep it
+    (`_installed_extras`)."""
+    requirements = extra_requirements(extra)
+    if not requirements:
+        raise UpdateError(f"The '{extra}' extra has no packages for this machine's architecture")
+    venv = Path(sys.prefix)
+    pip = venv / "bin" / "pip"
+    if not pip.exists():
+        raise UpdateError(f"No pip in {venv} — install {' '.join(requirements)} by hand")
+    cmd = [str(pip), "install", "--disable-pip-version-check", "--no-input", "--progress-bar", "off"]
+    cmd += ["--no-cache-dir", "--timeout", str(_PIP_TIMEOUT_S), "--retries", str(_PIP_RETRIES)]
+    # The numpy pins a Raspberry Pi release was installed with still hold.
+    constraints = venv.parent / "constraints.txt"
+    if constraints.exists():
+        cmd += ["-c", str(constraints)]
+    _run([*cmd, *requirements], log)
+    importlib.invalidate_caches()
 
 
 def install_release(layout: ReleaseLayout, wheel: Path, log: Callable[[str], None]) -> str:

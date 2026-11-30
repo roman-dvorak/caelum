@@ -187,3 +187,32 @@ def test_an_update_keeps_the_ids_bindings_the_running_release_has(tmp_path, monk
 
     pip = next(c for c in commands if c[0].endswith("/bin/pip"))
     assert pip[-1] == f"{tmp_path / 'caelum.whl'}{suffix}"
+
+
+def test_the_ids_extra_names_the_bindings():
+    names = [r.split(">")[0].split("=")[0].replace("-", "_") for r in releases.extra_requirements("ids")]
+    assert names == ["ids_peak", "ids_peak_ipl"]
+    assert releases.extra_requirements("no-such-extra") == []
+
+
+def test_an_extra_is_installed_into_the_running_venv_with_its_pins(tmp_path, monkeypatch):
+    venv = tmp_path / "releases" / "0.6.4" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "pip").write_text("")
+    (venv.parent / "constraints.txt").write_text("numpy==1.24.2\n")
+    commands: list[list[str]] = []
+    monkeypatch.setattr(releases.sys, "prefix", str(venv))
+    monkeypatch.setattr(releases, "_run", lambda cmd, _log: commands.append([str(c) for c in cmd]))
+    monkeypatch.setattr(releases, "extra_requirements", lambda _extra: ["ids_peak>=1.17", "ids_peak_ipl>=1.18"])
+
+    releases.install_extra("ids", lambda _m: None)
+
+    (pip,) = commands
+    assert pip[:2] == [str(venv / "bin" / "pip"), "install"]
+    assert pip[pip.index("-c") + 1] == str(venv.parent / "constraints.txt")
+    assert pip[-2:] == ["ids_peak>=1.17", "ids_peak_ipl>=1.18"]
+
+    # Nothing to install on an architecture the extra has no wheels for.
+    monkeypatch.setattr(releases, "extra_requirements", lambda _extra: [])
+    with pytest.raises(releases.UpdateError, match="architecture"):
+        releases.install_extra("ids", lambda _m: None)

@@ -82,6 +82,20 @@ curl -fsSL https://github.com/roman-dvorak/caelum/releases/latest/download/insta
 Web updates and re-runs of the installer keep them. In a development
 checkout: `uv sync --extra ids`.
 
+An installation made for another camera does not have them. When the
+`ids_peak` backend is selected there — on the web UI's *Camera* page — caelum
+installs them into its own environment by itself (it needs internet access
+for that; the log shows the `pip` run) and tries again every ten minutes if
+that fails. By hand it is:
+
+```bash
+sudo -u caelum env HOME=/var/lib/caelum /opt/caelum/current/venv/bin/pip install -c /opt/caelum/current/constraints.txt ids_peak ids_peak_ipl
+```
+
+followed by a restart of the service (leave out `-c …` on an installation
+without that file). The SDK from step 1 is not something caelum can fetch:
+without it the log says that no GenTL producer was found.
+
 Then select the camera, on the web UI's *Camera* page or in `config.json`:
 
 ```json

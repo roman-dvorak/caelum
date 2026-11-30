@@ -101,7 +101,7 @@ def test_missing_gentl_producers_are_named(sdk, monkeypatch):
     monkeypatch.delenv("GENICAM_GENTL64_PATH")
     monkeypatch.delenv("GENICAM_GENTL32_PATH")
     monkeypatch.setattr(ids_peak_backend, "_gentl_directories", lambda: [])
-    with pytest.raises(RuntimeError, match="GenTL producers"):
+    with pytest.raises(RuntimeError, match="IDS peak SDK is not installed.*ids_u3vgentl.cti.*/opt/ids-peak"):
         _open()
 
 
@@ -123,8 +123,49 @@ def test_gentl_path_is_filled_in_only_when_unset(monkeypatch):
 
 def test_missing_bindings_say_what_to_install(monkeypatch):
     monkeypatch.setattr(ids_peak_backend, "ids_peak", None)
-    with pytest.raises(RuntimeError, match="ids_peak"):
+    monkeypatch.delenv("CAELUM_RELEASES_DIR", raising=False)
+    with pytest.raises(RuntimeError, match="pip install ids_peak ids_peak_ipl"):
         IdsPeakBackend(CameraConfig(backend="ids_peak"))
+
+
+def test_a_managed_install_adds_missing_bindings_itself(monkeypatch, tmp_path):
+    """Selecting the backend in the web UI of an installation made for
+    another camera: the bindings are an extra the installer never added."""
+    from caelum.update import releases
+
+    sdk = _install(monkeypatch, FakeSdk())
+    monkeypatch.setattr(ids_peak_backend, "ids_peak", None)
+    monkeypatch.setattr(ids_peak_backend, "_last_install_attempt", None)
+    monkeypatch.setenv("CAELUM_RELEASES_DIR", str(tmp_path))
+    installed: list[str] = []
+    succeed = False
+
+    def install_extra(extra, _log):
+        installed.append(extra)
+        if not succeed:
+            raise releases.UpdateError("pip exited with status 1")
+
+    def load_bindings() -> bool:
+        if succeed:
+            monkeypatch.setattr(ids_peak_backend, "ids_peak", sdk)
+        return succeed
+
+    monkeypatch.setattr(releases, "install_extra", install_extra)
+    monkeypatch.setattr(ids_peak_backend, "_load_bindings", load_bindings)
+
+    # No network, say: the failure is reported with what to do by hand ...
+    with pytest.raises(RuntimeError, match="pip exited with status 1.*pip install ids_peak"):
+        IdsPeakBackend(CameraConfig(backend="ids_peak"))
+    # ... and the capture loop's retries don't run pip again every few seconds.
+    with pytest.raises(RuntimeError, match="installing them failed"):
+        IdsPeakBackend(CameraConfig(backend="ids_peak"))
+    assert installed == ["ids"]
+
+    succeed = True
+    monkeypatch.setattr(ids_peak_backend, "_last_install_attempt", None)  # the retry interval has passed
+    backend = IdsPeakBackend(CameraConfig(backend="ids_peak"))
+    backend.open()
+    assert installed == ["ids", "ids"] and backend.capabilities.model == "U3-34LxXCP-C"
 
 
 # ---- capture ---------------------------------------------------------------------

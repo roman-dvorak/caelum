@@ -62,18 +62,68 @@ from caelum.config.schema import CameraConfig
 from .base import CameraBackend, CameraCapabilities, CameraStalled, RawFrame
 from .bayer import develop_bayer, develop_mono
 
-try:
-    from ids_peak import ids_peak, ids_peak_ipl_extension
-    from ids_peak_ipl import ids_peak_ipl
-except ImportError as exc:  # pragma: no cover - exercised only where the SDK bindings are installed
-    ids_peak = None  # type: ignore[assignment]
-    ids_peak_ipl_extension = None  # type: ignore[assignment]
-    ids_peak_ipl = None  # type: ignore[assignment]
-    _import_error: Exception | None = exc
-else:
-    _import_error = None
-
 logger = logging.getLogger(__name__)
+
+ids_peak: Any = None
+ids_peak_ipl: Any = None
+ids_peak_ipl_extension: Any = None
+_import_error: Exception | None = None
+
+
+def _load_bindings() -> bool:
+    """Import the IDS peak bindings into this module, if they are there."""
+    global ids_peak, ids_peak_ipl, ids_peak_ipl_extension, _import_error
+    try:
+        from ids_peak import ids_peak as peak
+        from ids_peak import ids_peak_ipl_extension as extension
+        from ids_peak_ipl import ids_peak_ipl as ipl
+    except ImportError as exc:
+        _import_error = exc
+        return False
+    ids_peak, ids_peak_ipl, ids_peak_ipl_extension, _import_error = peak, ipl, extension, None
+    return True
+
+
+_load_bindings()
+
+# The bindings are an optional extra, so an installation made for another
+# camera lacks them when this backend is selected in the web UI. A managed
+# install then adds them to its own venv, the way a web update installs a
+# release — tried again this long after a failure (no network, say).
+_INSTALL_RETRY_S = 600.0
+_last_install_attempt: float | None = None
+
+
+def _ensure_bindings() -> None:
+    global _last_install_attempt
+    if ids_peak is not None:
+        return
+    from caelum.update import releases
+
+    manual = (
+        "install them into caelum's environment — "
+        f"{sys.prefix}/bin/pip install ids_peak ids_peak_ipl — and restart the service"
+    )
+    if not os.environ.get(releases.RELEASES_DIR_ENV):
+        raise RuntimeError(
+            f"The IDS peak Python bindings are not installed: {manual} (in a checkout: uv sync --extra ids)"
+        ) from _import_error
+    now = time.monotonic()
+    if _last_install_attempt is not None and now - _last_install_attempt < _INSTALL_RETRY_S:
+        raise RuntimeError(
+            f"The IDS peak Python bindings are not installed and installing them failed — {manual}"
+        ) from _import_error
+    _last_install_attempt = now
+    logger.info("IDS camera selected but its Python bindings are missing — installing them")
+    try:
+        releases.install_extra("ids", logger.info)
+    except Exception as exc:
+        raise RuntimeError(f"Installing the IDS peak Python bindings failed ({exc}) — {manual}") from exc
+    if not _load_bindings():
+        raise RuntimeError(
+            f"The IDS peak Python bindings were installed but don't import — {manual}"
+        ) from _import_error
+    logger.info("IDS peak Python bindings installed")
 
 _DEFAULT_SET = "Default"
 _LONG_SET = "LongExposure"
@@ -95,19 +145,21 @@ _BAYER_PATTERNS = {"RG": "RGGB", "GR": "GRBG", "GB": "GBRG", "BG": "BGGR"}
 _PIXEL_FORMAT_RE = re.compile(r"^(Bayer(RG|GR|GB|BG)|Mono)(\d+)(g24IDS|g40IDS|p)?$")
 
 
+_GENTL_PATTERNS = (
+    "/usr/lib/*/ids-peak/cti",
+    "/usr/lib/ids/cti",
+    "/opt/ids-peak*/lib/*/ids-peak/cti",
+    "/opt/ids/peak*/lib/*/ids-peak/cti",
+    "/usr/local/ids-peak*/lib/*/ids-peak/cti",
+)
+
+
 def _gentl_directories() -> list[str]:
     """Where an IDS peak install keeps its GenTL producers: the deb
     packages' multiarch directories, and an SDK archive unpacked under
     /opt or /usr/local."""
-    patterns = [
-        "/usr/lib/*/ids-peak/cti",
-        "/usr/lib/ids/cti",
-        "/opt/ids-peak*/lib/*/ids-peak/cti",
-        "/opt/ids/peak*/lib/*/ids-peak/cti",
-        "/usr/local/ids-peak*/lib/*/ids-peak/cti",
-    ]
     found: list[str] = []
-    for pattern in patterns:
+    for pattern in _GENTL_PATTERNS:
         for directory in sorted(glob.glob(pattern)):
             # Resolved: /opt/ids-peak is usually a link to the versioned
             # directory next to it, and a producer loaded twice shows every
@@ -160,11 +212,7 @@ class IdsPeakBackend(CameraBackend):
     """See the module docstring for why captures are on demand."""
 
     def __init__(self, cfg: CameraConfig) -> None:
-        if ids_peak is None:
-            raise RuntimeError(
-                "The IDS peak Python bindings are not installed — pip install ids_peak ids_peak_ipl "
-                "(the 'ids' extra), and install the IDS peak SDK for the GenTL producer and udev rule"
-            ) from _import_error
+        _ensure_bindings()
         self.capabilities = CameraCapabilities(max_resolution=cfg.resolution)
         self._sensor_id = cfg.sensor_id
         self._wb_red_gain = cfg.wb_red_gain
@@ -269,8 +317,10 @@ class IdsPeakBackend(CameraBackend):
         variable = "GENICAM_GENTL64_PATH" if sys.maxsize > 2**32 else "GENICAM_GENTL32_PATH"
         if not os.environ.get(variable):
             raise RuntimeError(
-                f"The IDS peak SDK's GenTL producers (*.cti) were not found — install the IDS peak SDK "
-                f"for this architecture, or point {variable} at its cti directory"
+                "The IDS peak SDK is not installed where caelum looks for it: no GenTL producer "
+                f"(ids_u3vgentl.cti) in {', '.join(_GENTL_PATTERNS)}. Install the IDS peak SDK for this "
+                f"architecture (see docs/cameras/ids.md), or set {variable} in caelum.env to the "
+                "directory that holds its *.cti files"
             )
         manager = ids_peak.DeviceManager.Instance()
         manager.Update()
