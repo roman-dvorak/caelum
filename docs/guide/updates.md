@@ -1,5 +1,5 @@
 ---
-description: 'Updating caelum from the web UI step by step: preparing, what each message means, your settings across updates, offline wheel upload, automatic rollback and release channels.'
+description: 'Updating caelum from the web UI step by step: preparing, what each message means, the stable and nightly channels, your settings across updates, offline wheel upload, automatic rollback and self-hosted channels.'
 ---
 
 # Updates
@@ -42,7 +42,8 @@ to do when something does not go to plan.
 ### 1. Check for updates
 
 **System → Software update → Check for updates.** caelum fetches the
-release list (the *manifest*, from `update.manifest_url`) and shows:
+release list (the *manifest*) of the [channel](#stable-and-nightly) the
+camera follows and shows:
 
 ![System page with the Software update panel at the bottom](/images/screenshots/system.webp)
 
@@ -57,6 +58,40 @@ reviewing, for example).
 
 The bottom line of the panel shows where releases come from —
 *Releases from https://… (Settings → update.manifest_url)*.
+
+## Stable and nightly
+
+Releases come in two channels, and each camera follows one of them — the
+**Channel** switch in the Software update panel:
+
+| Channel | What it gets | For |
+|---|---|---|
+| **Stable** (the default) | Tagged releases, `0.6.3`. | Every camera that should just work. |
+| **Nightly** | A build of the latest development code, made every night the code changed: `0.6.3.dev202611300217` — the release it leads up to, then the date and time (UTC) of the build. | A test camera; trying a fix or a feature before it is released. |
+
+A nightly build passes the automated tests but nobody has tried it on a
+camera before you. The [automatic rollback](#automatic-rollback) covers a
+build that does not start; it does not cover one that starts and misbehaves.
+
+Switching the channel installs nothing — it only changes what **Check for
+updates** offers, and the check runs again right away:
+
+- **Stable → Nightly:** the newest nightly build is offered.
+- **Nightly → Stable:** the camera keeps the nightly build it runs and shows
+  *Up to date* until the next stable release is out — an update never goes
+  back to an older version. To return to the last stable release right away,
+  install its wheel file as for an [offline camera](#offline-cameras).
+
+The channel is the setting `update.channel` (`"stable"` or `"nightly"`), so
+it can also be set under **Settings**, or on several cameras at once with a
+partial file for **Settings → Import…**:
+
+```json
+{ "update": { "channel": "nightly" } }
+```
+
+A camera can be installed straight from the nightly channel, too — see
+[Installation](/guide/installation#options).
 
 ### 2. Start the update
 
@@ -177,9 +212,10 @@ dependencies.
 
 ## How it works
 
-1. **Check for updates** fetches the release manifest at
-   `update.manifest_url` and offers the newest release newer than the running
-   one, with its release notes.
+1. **Check for updates** fetches the release manifest of the camera's
+   channel (`update.manifest_url` for stable, `update.nightly_manifest_url`
+   for nightly) and offers the newest release newer than the running one,
+   with its release notes.
 2. **Update** downloads that release's wheel (verifying its SHA-256 from the
    manifest) and installs it into a fresh virtualenv,
    `/opt/caelum/releases/<version>`, next to the running release. The camera
@@ -201,7 +237,14 @@ The same actions are available to scripts, as an admin:
 
 ## Update channels and self-hosting
 
-The manifest is a static JSON file:
+Each channel is a manifest, a static JSON file, at its own URL:
+
+| Channel | Setting | Default |
+|---|---|---|
+| stable | `update.manifest_url` | `https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json` — the newest GitHub release |
+| nightly | `update.nightly_manifest_url` | `https://github.com/roman-dvorak/caelum/releases/download/nightly/manifest.json` — the rolling `nightly` pre-release |
+
+`update.channel` picks which of the two the camera reads. The manifest itself:
 
 ```json
 {
@@ -221,13 +264,23 @@ somewhere other than GitHub therefore means copying `manifest.json` and the
 wheel from a release onto any static web server, and setting:
 
 ```json
-{ "update": { "manifest_url": "https://example.org/caelum/stable/manifest.json" } }
+{
+  "update": {
+    "manifest_url": "https://example.org/caelum/stable/manifest.json",
+    "nightly_manifest_url": "https://example.org/caelum/nightly/manifest.json"
+  }
+}
 ```
 
-Channels are just different URLs — `…/stable/` for most cameras, `…/beta/`
-for a test camera. Switching a camera between channels is a one-line partial
-file for **Settings → Import…** (exactly the snippet above), so it is easy to
-apply to several cameras — see [Configuration files](/guide/config-files).
+A partial file like this for **Settings → Import…** is easy to apply to
+several cameras — see [Configuration files](/guide/config-files).
+
+Both channels come out of the same build, `scripts/build-release.sh
+--channel stable|nightly`: a stable build takes the version from
+`pyproject.toml`, a nightly one stamps the next patch version with
+`.dev<date and time>`, which sorts after the last stable release and before
+the next. On GitHub, pushing a `vX.Y.Z` tag publishes a stable release and a
+scheduled workflow publishes the nightly build.
 
 ## From the command line
 
@@ -240,7 +293,9 @@ curl -fsSL https://github.com/roman-dvorak/caelum/releases/latest/download/insta
 sudo bash install.sh --wheel caelum-0.3.0-py3-none-any.whl
 ```
 
-The installer leaves an existing `/etc/caelum/config.json` alone.
+The installer leaves an existing `/etc/caelum/config.json` alone — except
+for what it is asked to set, such as `--channel nightly`, which installs the
+newest nightly build and makes the camera follow that channel.
 
 To go back by hand:
 

@@ -6,6 +6,11 @@
 #   curl -fsSL https://github.com/roman-dvorak/caelum/releases/latest/download/install.sh | sudo bash
 #   curl -fsSL .../install.sh | sudo bash -s -- --camera opencv
 #
+# The nightly channel (development builds of master) has its own copy, which
+# installs the newest nightly build and makes the camera follow that channel:
+#
+#   curl -fsSL https://github.com/roman-dvorak/caelum/releases/download/nightly/install.sh | sudo bash
+#
 # Options: see usage() below, or run it with --help.
 #
 # Re-running it with a newer wheel upgrades; config, accounts and data are
@@ -29,7 +34,12 @@ Re-running it upgrades; configuration, accounts and data are kept.
 
 Installation:
   --wheel FILE|URL      install this wheel instead of the newest in the manifest
-  --manifest URL        release manifest to read (default: latest GitHub release)
+  --channel NAME        stable | nightly — the update channel to install from
+                        and to follow afterwards (update.channel; written into
+                        an existing config.json too). Default: the channel
+                        this install.sh was downloaded from
+  --manifest URL        release manifest to read (default: the channel's
+                        manifest on GitHub)
   --camera BACKEND      picamera2 | opencv | mock — only used to seed a new
                         config.json (default: picamera2 on a Raspberry Pi,
                         mock elsewhere); picamera2 also selects the apt camera
@@ -109,6 +119,7 @@ elif u.remote_host:
 else:
     target = f"{u.remote_base_path}/{ident.slug}"
 row("Upload", f"{'on' if u.enabled else 'off'}, {u.transport} -> {target}")
+row("Updates", f"{getattr(cfg.update, 'channel', 'stable')} channel (System -> Software update)")
 EOF
   fi
   if [[ -f "$CONFIG_DIR/initial-admin-password.txt" ]]; then
@@ -135,7 +146,11 @@ main() {
 PREFIX=/opt/caelum
 CONFIG_DIR=/etc/caelum
 DATA_DIR=/var/lib/caelum
-MANIFEST_URL=https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json
+# The channel this copy of the script belongs to; scripts/build-release.sh
+# rewrites this line in a release's install.sh.
+DEFAULT_CHANNEL=stable
+CHANNEL=""
+MANIFEST_URL=""
 SVC_USER=caelum
 CAMERA=""
 WHEEL=""
@@ -151,10 +166,11 @@ need_value() {
 }
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --wheel|--manifest|--camera|--user|--name|--slug|--lat|--lon|--elevation|--hostname)
+    --wheel|--manifest|--channel|--camera|--user|--name|--slug|--lat|--lon|--elevation|--hostname)
       need_value "$@" ;;&
     --wheel) WHEEL="$2"; shift 2 ;;
     --manifest) MANIFEST_URL="$2"; shift 2 ;;
+    --channel) CHANNEL="$2"; shift 2 ;;
     --camera) CAMERA="$2"; shift 2 ;;
     --user) SVC_USER="$2"; shift 2 ;;
     --no-start) START=0; shift ;;
@@ -190,6 +206,13 @@ if [[ -z "$CAMERA" ]]; then
   if grep -qs "Raspberry Pi" /proc/device-tree/model; then CAMERA=picamera2; else CAMERA=mock; fi
 fi
 case "$CAMERA" in picamera2|opencv|mock) ;; *) echo "bad --camera: $CAMERA" >&2; exit 64 ;; esac
+# CHANNEL stays empty unless asked for: only then is an existing config changed.
+case "${CHANNEL:-$DEFAULT_CHANNEL}" in
+  stable) CHANNEL_MANIFEST_URL=https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json ;;
+  nightly) CHANNEL_MANIFEST_URL=https://github.com/roman-dvorak/caelum/releases/download/nightly/manifest.json ;;
+  *) echo "bad --channel: $CHANNEL (stable or nightly)" >&2; exit 64 ;;
+esac
+MANIFEST_URL="${MANIFEST_URL:-$CHANNEL_MANIFEST_URL}"
 is_num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 for v in LAT LON ELEVATION; do
   [[ -z "${!v}" ]] || is_num "${!v}" || { echo "bad --${v,,}: ${!v}" >&2; exit 64; }
@@ -244,7 +267,7 @@ EOF
     http://*|https://*) WHEEL="$WHEEL_REF" ;;
     *) WHEEL="${MANIFEST_URL%/*}/$WHEEL_REF" ;;
   esac
-  echo "    newest release in manifest: $VERSION"
+  echo "    newest release in manifest (${CHANNEL:-$DEFAULT_CHANNEL} channel): $VERSION"
 else
   SHA256=-
 fi
@@ -329,20 +352,23 @@ if [[ ! -f "$UPLOAD_KEY" ]]; then
   echo "    generated the upload SSH key $UPLOAD_KEY"
 fi
 if [[ ! -f "$CONFIG_DIR/config.json" ]]; then
-  "$PREFIX/current/venv/bin/python" - "$CONFIG_DIR/config.json" "$CAMERA" "$UPLOAD_KEY" <<'EOF'
+  "$PREFIX/current/venv/bin/python" - "$CONFIG_DIR/config.json" "$CAMERA" "$UPLOAD_KEY" "${CHANNEL:-$DEFAULT_CHANNEL}" <<'EOF'
 import sys
 from caelum.config.schema import AppConfig
-path, camera, upload_key = sys.argv[1], sys.argv[2], sys.argv[3]
+path, camera, upload_key, channel = sys.argv[1:]
 cfg = AppConfig()
 cfg.camera.backend = camera
 cfg.upload.ssh_key_path = upload_key
+# A release from before update channels (installed with --wheel) has no such setting.
+if hasattr(cfg.update, "channel"):
+    cfg.update.channel = channel
 if camera == "opencv":
     cfg.camera.sensor_id = "0"
 open(path, "w").write(cfg.model_dump_json(indent=2) + "\n")
 EOF
   chown "$SVC_USER:$SVC_USER" "$CONFIG_DIR/config.json"
   chmod 0600 "$CONFIG_DIR/config.json"
-  echo "    seeded config.json (camera.backend=$CAMERA)"
+  echo "    seeded config.json (camera.backend=$CAMERA, update.channel=${CHANNEL:-$DEFAULT_CHANNEL})"
 fi
 
 if [[ ! -f "$CONFIG_DIR/caelum.env" ]]; then
@@ -361,14 +387,20 @@ EOF
   chown "root:$SVC_USER" "$CONFIG_DIR/caelum.env"
 fi
 
-if [[ -n "$NAME$SLUG$LAT$LON$ELEVATION" ]]; then
-  "$PREFIX/current/venv/bin/python" - "$CONFIG_DIR/config.json" "$NAME" "$SLUG" "$LAT" "$LON" "$ELEVATION" <<'EOF'
+if [[ -n "$NAME$SLUG$LAT$LON$ELEVATION$CHANNEL" ]]; then
+  "$PREFIX/current/venv/bin/python" - "$CONFIG_DIR/config.json" "$NAME" "$SLUG" "$LAT" "$LON" "$ELEVATION" "$CHANNEL" <<'EOF'
 import sys
 from pathlib import Path
 from caelum.config import store_disk
 from caelum.config.schema import AppConfig
-path, name, slug, lat, lon, elevation = Path(sys.argv[1]), *sys.argv[2:]
+path, name, slug, lat, lon, elevation, channel = Path(sys.argv[1]), *sys.argv[2:]
 data = store_disk.read(path).model_dump()
+if channel:
+    if "channel" in data["update"]:
+        data["update"]["channel"] = channel
+        print(f"    update.channel = {channel}")
+    else:
+        print("    warning: the installed release has no update channels — --channel ignored", file=sys.stderr)
 for section, key, value in [("identity", "name", name), ("identity", "slug", slug),
                             ("location", "lat", lat), ("location", "lon", lon),
                             ("location", "elevation_m", elevation)]:

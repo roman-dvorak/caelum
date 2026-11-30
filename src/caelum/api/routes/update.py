@@ -35,12 +35,15 @@ def _require_managed(updater: Updater | None) -> Updater:
 
 
 def _status(updater: Updater | None, config_manager: ConfigManager) -> UpdateStatusResponse:
+    update_config = config_manager.current.update
     status = UpdateStatusResponse(
         current_version=__version__,
         managed=updater is not None,
-        manifest_url=config_manager.current.update.manifest_url,
+        channel=update_config.channel,
+        manifest_url=update_config.active_manifest_url,
     )
     if updater is not None:
+        updater.forget_check_of_other(update_config.active_manifest_url)
         available = updater.available
         status.available = (
             UpdateAvailable(version=available.version, notes=available.notes) if available is not None else None
@@ -67,7 +70,7 @@ def post_update_check(
     updater: Updater | None = Depends(get_updater),
     config_manager: ConfigManager = Depends(get_config_manager),
 ) -> UpdateStatusResponse:
-    _require_managed(updater).check(config_manager.current.update.manifest_url)
+    _require_managed(updater).check(config_manager.current.update.active_manifest_url)
     return _status(updater, config_manager)
 
 
@@ -78,6 +81,7 @@ def post_update_start(
     config_manager: ConfigManager = Depends(get_config_manager),
 ) -> UpdateStatusResponse:
     updater = _require_managed(updater)
+    updater.forget_check_of_other(config_manager.current.update.active_manifest_url)
     if updater.available is None or updater.available.version != body.version:
         raise HTTPException(status_code=409, detail=f"{body.version} is not the available update — check again")
     try:

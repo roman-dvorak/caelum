@@ -53,6 +53,9 @@ class Updater:
         self.target: str | None = None
         self.error: str | None = None
         self.available: manifest.Release | None = None
+        #: The manifest the last check read — its result says nothing about
+        #: another channel's (see `forget_check_of_other`).
+        self.checked_url: str | None = None
         self.checked_at: str | None = None
         self.check_error: str | None = None
 
@@ -62,6 +65,7 @@ class Updater:
     # -- checking ------------------------------------------------------------
 
     def check(self, manifest_url: str) -> None:
+        self.checked_url = manifest_url
         self.checked_at = datetime.now(UTC).isoformat(timespec="seconds")
         try:
             self.available = manifest.latest_newer(manifest.fetch_manifest(manifest_url), __version__)
@@ -69,6 +73,16 @@ class Updater:
         except manifest.ManifestError as exc:
             self.available = None
             self.check_error = str(exc)
+
+    def forget_check_of_other(self, manifest_url: str) -> None:
+        """Drop the last check's result unless it read `manifest_url`: after
+        the camera is switched to another channel, the release found on the
+        old one must not be offered — or installed — as this one's."""
+        if self.checked_url is not None and self.checked_url != manifest_url:
+            self.available = None
+            self.checked_url = None
+            self.checked_at = None
+            self.check_error = None
 
     # -- running -------------------------------------------------------------
 

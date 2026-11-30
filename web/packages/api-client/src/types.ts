@@ -368,8 +368,14 @@ export interface AuthConfig {
 }
 
 /** Where the web UI looks for new releases — see `caelum/update/manifest.py`. */
+export type UpdateChannel = 'stable' | 'nightly'
+
 export interface UpdateConfig {
+  /** The channel the camera follows: tagged releases, or development builds of master. */
+  channel: UpdateChannel
+  /** The stable channel's manifest. */
   manifest_url: string
+  nightly_manifest_url: string
 }
 
 export interface AppConfig {
@@ -927,6 +933,8 @@ export interface UpdateStatusResponse {
   current_version: string
   /** False outside a managed install (dev checkout, plain pip) — no update controls then. */
   managed: boolean
+  /** The update channel the camera follows (`update.channel`) and its manifest. */
+  channel: UpdateChannel
   manifest_url: string
   available: { version: string; notes: string } | null
   checked_at: string | null

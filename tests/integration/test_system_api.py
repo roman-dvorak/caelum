@@ -42,7 +42,15 @@ async def test_update_status_outside_a_managed_install(tmp_path, redis_url):
             body = (await client.get("/api/update/status")).json()
             assert body["managed"] is False
             assert body["current_version"]
-            assert body["manifest_url"].endswith("manifest.json")
+            assert body["channel"] == "stable"
+            assert body["manifest_url"].endswith("/releases/latest/download/manifest.json")
             assert (await client.post("/api/update/check")).status_code == 409
+
+            # The channel is an ordinary setting; the status follows it.
+            resp = await client.put("/api/config", json={"patch": {"update": {"channel": "nightly"}}})
+            assert resp.status_code == 200
+            body = (await client.get("/api/update/status")).json()
+            assert body["channel"] == "nightly"
+            assert body["manifest_url"].endswith("/releases/download/nightly/manifest.json")
     finally:
         await harness.config_manager.stop()

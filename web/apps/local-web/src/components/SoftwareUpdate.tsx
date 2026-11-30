@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
-import { connectUpdateLog, type LogEntry, type UpdateStatusResponse } from '@caelum/api-client'
-import { Button, DownloadIcon, Message, Panel, Readout, RefreshIcon, Spinner } from '@caelum/ui'
+import { connectUpdateLog, type LogEntry, type UpdateChannel, type UpdateStatusResponse } from '@caelum/api-client'
+import { Button, DownloadIcon, Message, Panel, Readout, RefreshIcon, SegmentedControl, Spinner } from '@caelum/ui'
 import { localApiClient } from '../services/client.ts'
 
 const BUSY_STATES = new Set(['downloading', 'installing', 'restarting'])
 const POLL_INTERVAL_MS = 3_000
+const CHANNELS: readonly { value: UpdateChannel; label: string }[] = [
+  { value: 'stable', label: 'Stable' },
+  { value: 'nightly', label: 'Nightly' },
+]
+// A nightly build's version: X.Y.Z.dev<date and time> (scripts/build-release.sh).
+const DEV_VERSION = /\.dev\d+/
 
 /**
  * Software update for a managed install (see caelum/update/). The backend
@@ -79,6 +85,25 @@ export function SoftwareUpdate({ runningVersion }: { runningVersion: string | un
     }
   }
 
+  // The channel is an ordinary setting (update.channel); switching it only
+  // changes which releases the next check offers — nothing is installed.
+  function onChannel(channel: UpdateChannel) {
+    if (!status || channel === status.channel || working || busy || restarting) return
+    if (
+      channel === 'nightly' &&
+      !window.confirm(
+        'Follow the nightly channel? Nightly builds are made from the latest development code every night and are ' +
+          'not tested like releases. Nothing is installed until you press Update.',
+      )
+    ) {
+      return
+    }
+    void run(async () => {
+      await localApiClient.updateConfig({ update: { channel } })
+      return localApiClient.checkUpdate()
+    }, false)
+  }
+
   function onUpload(file: File | undefined) {
     if (!file) return
     if (!window.confirm(`Install ${file.name}? caelum will restart.`)) return
@@ -107,10 +132,24 @@ export function SoftwareUpdate({ runningVersion }: { runningVersion: string | un
           {status.managed ? (
             <Readout
               label="Available"
-              value={available ? <span className="font-mono">{available.version}</span> : status.checked_at ? 'Up to date' : '—'}
+              value={available ? <span className="font-mono">{available.version}</span> : status.checked_at && !status.check_error ? 'Up to date' : '—'}
             />
           ) : null}
         </div>
+
+        {status.managed ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+            <span>Channel</span>
+            <SegmentedControl options={CHANNELS} value={status.channel} onChange={onChannel} />
+            <span className="text-xs">
+              {status.channel === 'nightly'
+                ? 'Development builds of the latest code, made every night — for testing.'
+                : DEV_VERSION.test(status.current_version)
+                  ? 'Tagged releases. This camera runs a nightly build; the next stable release will be offered once it is out.'
+                  : 'Tagged releases.'}
+            </span>
+          </div>
+        ) : null}
 
         {!status.managed ? (
           <p className="text-sm text-ink-muted">
@@ -199,7 +238,8 @@ export function SoftwareUpdate({ runningVersion }: { runningVersion: string | un
 
         {status.managed ? (
           <p className="text-xs text-ink-muted">
-            Releases from <span className="font-mono">{status.manifest_url}</span> (Settings → update.manifest_url).
+            Releases from <span className="font-mono">{status.manifest_url}</span> (Settings → update.
+            {status.channel === 'nightly' ? 'nightly_manifest_url' : 'manifest_url'}).
           </p>
         ) : null}
       </div>

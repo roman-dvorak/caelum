@@ -397,13 +397,23 @@ class AuthConfig(StrictModel):
 class UpdateConfig(StrictModel):
     """Where the web UI looks for new caelum releases (see caelum/update/).
 
-    A static JSON manifest listing releases, with wheel paths relative to the
-    manifest itself — so any web server can host a channel by copying the
-    files a release build produces, and stable/beta channels are just two
-    URLs. Only consulted when an admin presses "check" in the UI.
+    `channel` is the one the camera follows: "stable" (tagged releases) or
+    "nightly" (development builds of master, see scripts/build-release.sh).
+    Each channel is a static JSON manifest listing releases, with wheel paths
+    relative to the manifest itself — so any web server can host a channel by
+    copying the files a release build produces. Only consulted when an admin
+    presses "check" in the UI.
     """
 
+    channel: Literal["stable", "nightly"] = "stable"
+    #: The stable channel's manifest.
     manifest_url: str = "https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json"
+    nightly_manifest_url: str = "https://github.com/roman-dvorak/caelum/releases/download/nightly/manifest.json"
+
+    @property
+    def active_manifest_url(self) -> str:
+        """The manifest of the channel this camera follows."""
+        return self.nightly_manifest_url if self.channel == "nightly" else self.manifest_url
 
 
 class PluginConfig(StrictModel):
