@@ -9,6 +9,7 @@ import {
   GaugeIcon,
   ImagesIcon,
   LayersIcon,
+  FocusIcon,
   LensIcon,
   LiveIcon,
   Loading,
@@ -52,6 +53,7 @@ const CapturePrograms = lazy(() =>
 const LensCalibration = lazy(() =>
   import('./pages/LensCalibration.tsx').then((m) => ({ default: m.LensCalibration })),
 )
+const Focus = lazy(() => import('./pages/Focus.tsx').then((m) => ({ default: m.Focus })))
 const WhiteBalance = lazy(() =>
   import('./pages/WhiteBalance.tsx').then((m) => ({ default: m.WhiteBalance })),
 )
@@ -73,6 +75,7 @@ const ADMIN_SECTION: NavSection = {
     { to: '/programs', label: 'Capture programs', icon: ProgramIcon },
     { to: '/plugins', label: 'Plugins', icon: PuzzleIcon },
     { to: '/overlay', label: 'Overlay', icon: LayersIcon },
+    { to: '/focus', label: 'Focus', icon: FocusIcon },
     { to: '/lens', label: 'Lens', icon: LensIcon },
     { to: '/white-balance', label: 'White balance', icon: DropletIcon },
     { to: '/terminal', label: 'Terminal', icon: TerminalIcon },
@@ -185,6 +188,7 @@ export default function App() {
                 path="/white-balance"
                 element={isAdmin ? <WhiteBalance /> : <Navigate to="/" replace />}
               />
+              <Route path="/focus" element={isAdmin ? <Focus /> : <Navigate to="/" replace />} />
               <Route path="/lens" element={isAdmin ? <LensCalibration /> : <Navigate to="/" replace />} />
               <Route
                 path="/terminal"

@@ -7,6 +7,9 @@
 
 import type {
   AppConfig,
+  FocusFrameMeta,
+  FocusSettings,
+  FocusStatus,
   AuthContext,
   CameraModeResponse,
   CameraOptions,
@@ -738,6 +741,90 @@ export function connectTerminal(options: TerminalSessionOptions): TerminalSessio
     send: (data) => post({ type: 'input', data }),
     resize: (cols, rows) => post({ type: 'resize', cols, rows }),
     close: () => ws.close(),
+  }
+}
+
+// ---- /ws/focus -------------------------------------------------------
+
+export interface FocusSessionOptions {
+  /** Full ws:// or wss:// URL. Defaults to same-origin `/ws/focus`. */
+  url?: string
+  /** One frame: its metadata and the JPEG. Call `ack(meta.seq)` once it is
+   * on screen — the server sends the next frame only then, so a slow link
+   * lowers the frame rate instead of building up delay. */
+  onFrame: (meta: FocusFrameMeta, jpeg: Blob) => void
+  onStatus?: (status: FocusStatus) => void
+  /** The server refused a settings message. */
+  onRejected?: (message: string) => void
+  onOpen?: () => void
+  onClose?: (event: CloseEvent) => void
+}
+
+export interface FocusSessionHandle {
+  /** The first call starts the preview (taking the camera from normal
+   * capture); later calls change it. */
+  settings: (settings: FocusSettings) => void
+  ack: (seq: number) => void
+  /** Ends the preview; capture resumes. */
+  close: () => void
+}
+
+/** How often the session is kept alive between frames (the server ends a
+ * preview it hasn't heard from in 10 s). */
+const FOCUS_PING_MS = 2_000
+
+/**
+ * Opens the focus preview (`/ws/focus`, admin only). Frames arrive as
+ * (metadata text, JPEG binary) pairs and are never stored on the camera.
+ */
+export function connectFocus(options: FocusSessionOptions): FocusSessionHandle {
+  const protocol = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const ws = new WebSocket(options.url ?? `${protocol}//${window.location.host}/ws/focus`)
+  ws.binaryType = 'arraybuffer'
+  let pending: FocusFrameMeta | null = null
+  let queued: FocusSettings | null = null
+
+  const post = (message: unknown) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message))
+  }
+  const ping = window.setInterval(() => post({ type: 'ping' }), FOCUS_PING_MS)
+
+  ws.onopen = () => {
+    options.onOpen?.()
+    if (queued) post({ type: 'settings', ...queued })
+    queued = null
+  }
+  ws.onclose = (event) => {
+    window.clearInterval(ping)
+    options.onClose?.(event)
+  }
+  ws.onmessage = (event: MessageEvent<string | ArrayBuffer>) => {
+    if (typeof event.data !== 'string') {
+      if (pending) options.onFrame(pending, new Blob([event.data], { type: 'image/jpeg' }))
+      pending = null
+      return
+    }
+    let message: { type?: string; message?: string }
+    try {
+      message = JSON.parse(event.data)
+    } catch {
+      return
+    }
+    if (message.type === 'frame') pending = message as FocusFrameMeta
+    else if (message.type === 'status') options.onStatus?.(message as FocusStatus)
+    else if (message.type === 'error') options.onRejected?.(message.message ?? 'rejected')
+  }
+
+  return {
+    settings: (settings) => {
+      if (ws.readyState === WebSocket.OPEN) post({ type: 'settings', ...settings })
+      else queued = settings
+    },
+    ack: (seq) => post({ type: 'ack', seq }),
+    close: () => {
+      window.clearInterval(ping)
+      ws.close()
+    },
   }
 }
 

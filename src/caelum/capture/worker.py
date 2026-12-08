@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from caelum import __version__
-from caelum.cameras.base import CameraBackend, CameraStalled, CaptureRequest, RawFrame
+from caelum.cameras.base import CameraBackend, CameraStalled, CaptureRequest, FocusSettings, RawFrame
 from caelum.capture_runtime import (
     CaptureContext,
     CaptureProgramError,
@@ -48,6 +48,7 @@ from caelum.control.exposure import (
 )
 from caelum.control.skystate import SkyState, SkyStateCalculator
 from caelum.control.storage_policy import StoragePolicy
+from caelum.focus.session import FocusController, render
 from caelum.processing.jobs import FrameSink, FrameSlot, FrameSubmission, ProcessingSettings
 from caelum.storage import paths
 
@@ -81,6 +82,9 @@ _INITIAL_START_LATENCY_S = 0.1
 # second (each failed open used to leak file descriptors; see
 # picamera2_backend._cleanup_failed_init).
 _ERROR_BACKOFF_S = 1.0
+# Focus preview exposure range: longer frames are no use for focusing.
+_FOCUS_MIN_EXPOSURE_US = 100
+_FOCUS_MAX_EXPOSURE_US = 5_000_000
 _MAX_ERROR_BACKOFF_S = 60.0
 # Full tracebacks for the first few consecutive failures, then only every
 # Nth — one line per retry otherwise.
@@ -176,6 +180,7 @@ class CaptureWorker(threading.Thread):
         program_provider: Callable[[AppConfig], LoadedProgram] | None = None,
         program_store: ProgramStore | None = None,
         annotation_provider: Callable[[], dict[str, Any]] | None = None,
+        focus: FocusController | None = None,
     ) -> None:
         super().__init__(name="CaptureWorker", daemon=True)
         self._camera_factory = camera_factory
@@ -198,6 +203,9 @@ class CaptureWorker(threading.Thread):
         self.stream_mode.add_listener(self._wake.set)
         self.manual_exposure = manual_exposure or ManualExposureOverride()
         self.white_balance_override = white_balance_override or WhiteBalanceOverride()
+        # The focus preview takes the camera over between capture runs.
+        self.focus = focus or FocusController()
+        self.focus.add_listener(self._wake.set)
 
         self._stop_event = threading.Event()
         self._sky_state: SkyState | None = None
@@ -327,6 +335,9 @@ class CaptureWorker(threading.Thread):
         try:
             while not self._stop_event.is_set():
                 try:
+                    if self.focus.requested:
+                        self._run_focus()
+                        continue
                     self._run_cycle()
                     self._run_pending_test()
                     if failures:
@@ -476,10 +487,66 @@ class CaptureWorker(threading.Thread):
             return None
         return self._next_due
 
+    # ---- focus preview --------------------------------------------------------
+
+    def _run_focus(self) -> None:
+        """Stream focus-preview frames until the preview is no longer wanted
+        (see `caelum.focus.session`), then hand the camera back to normal
+        captures. The frames go to the browser through memory only —
+        nothing reaches the frame sink, storage or the event bus."""
+        cfg = self._config_manager.current
+        camera = self._ensure_camera(cfg.camera)
+        token: int | None = None
+        reason: str | None = None
+        logger.info("Focus preview: capture paused")
+        try:
+            while not self._stop_event.is_set():
+                taken = self.focus.take_request()
+                if taken is None:
+                    break
+                new_token, request, changed = taken
+                settings = self._clamp_focus(camera, request.camera)
+                if token is None:
+                    camera.start_focus(settings)
+                elif changed:
+                    camera.update_focus(settings)
+                if new_token != token:
+                    token = new_token
+                    self.focus.set_status("running", "", camera=camera.capabilities.model or self.camera_backend_name)
+                frame = camera.focus_frame()
+                self.focus.publish(token, render(frame, request))
+            if self._stop_event.is_set():
+                reason = "the service is stopping"
+        except Exception as exc:
+            reason = f"camera error: {exc}"
+            raise
+        finally:
+            try:
+                camera.stop_focus()
+            finally:
+                self.focus.finished(reason)
+                # Re-command exposure from scratch and lay out a fresh grid.
+                self._camera_fresh = True
+                self._next_due = None
+                logger.info("Focus preview over — capture resumes")
+
+    @staticmethod
+    def _clamp_focus(camera: CameraBackend, settings: FocusSettings) -> FocusSettings:
+        caps = camera.capabilities
+        exposure_us = min(max(int(settings.exposure_us), _FOCUS_MIN_EXPOSURE_US), _FOCUS_MAX_EXPOSURE_US)
+        gain = float(settings.analogue_gain)
+        if caps.exposure_us is not None:
+            exposure_us = min(max(exposure_us, caps.exposure_us[0]), caps.exposure_us[1])
+        if caps.analogue_gain is not None:
+            gain = min(max(gain, caps.analogue_gain[0]), caps.analogue_gain[1])
+        return dataclasses.replace(settings, exposure_us=exposure_us, analogue_gain=gain)
+
     # ---- capture programs ---------------------------------------------------
 
     def stop_requested(self) -> bool:
-        return self._stop_event.is_set()
+        # A focus preview wanted: end the run (a program checks this between
+        # captures) so the camera is free for it.
+        return self._stop_event.is_set() or self.focus.requested
 
     def capture_for_program(self, req: CaptureRequest, align_to_slot: bool) -> tuple[RawFrame, SkyState]:
         """`ctx.capture()`'s worker side: set the camera up (best effort),
@@ -494,7 +561,7 @@ class CaptureWorker(threading.Thread):
         if align_to_slot:
             while True:
                 due = self._wait_for_slot(self._run_interval_s)
-                if self._stop_event.is_set():
+                if self.stop_requested():
                     raise ProgramStopped
                 if due is not None:
                     break

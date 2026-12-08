@@ -34,6 +34,8 @@ def _build_base_scene() -> np.ndarray:
 
 
 class MockCameraBackend(CameraBackend):
+    focus_paced = False
+
     def __init__(self, cfg: CameraConfig | None = None, seed: int = 0) -> None:
         self.capabilities = CameraCapabilities(
             max_resolution=_RESOLUTION,

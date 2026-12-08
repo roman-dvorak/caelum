@@ -27,7 +27,7 @@ import numpy as np
 
 from caelum.config.schema import CameraConfig
 
-from .base import CameraBackend, CameraCapabilities, CameraStalled, RawFrame
+from .base import CameraBackend, CameraCapabilities, CameraStalled, FocusFrame, FocusSettings, RawFrame, roi_pixels
 
 try:
     from picamera2 import MappedArray, Picamera2
@@ -50,6 +50,12 @@ _MAX_EXTRA_FRAMES = 2
 _FRAME_GRACE_S = 3.0
 
 _BAYER_ORDERS = ("RGGB", "BGGR", "GRBG", "GBRG")
+
+# Focus preview: never faster than this (the full-resolution sensor mode
+# of an IMX477 tops out around 10 fps anyway), and a few buffers only —
+# every frame that waits in a queue is latency.
+_FOCUS_MIN_FRAME_US = 100_000
+_FOCUS_BUFFERS = 3
 
 # Set when an open or a capture failed in a way that can leave libcamera's
 # process-wide camera manager with a stale view of the sensor — see
@@ -180,6 +186,10 @@ class Picamera2Backend(CameraBackend):
         self._model = ""
         self._requested: tuple[int, float] | None = None
         self._request_gains = False
+        #: The focus preview's settings while it runs (the camera is then
+        #: started and streaming, in a video configuration).
+        self._focus_settings: FocusSettings | None = None
+        self._focus_size: tuple[int, int] | None = None
 
     def open(self) -> None:
         global _manager_suspect
@@ -439,6 +449,121 @@ class Picamera2Backend(CameraBackend):
             camera_model=self._model,
             exposure_start_monotonic_ns=exposure_start_ns,
         )
+
+    # ---- focus preview -----------------------------------------------------------
+
+    def start_focus(self, settings: FocusSettings) -> None:
+        """Stream from the full-resolution sensor mode, the ISP cropping the
+        ROI (`ScalerCrop`) and scaling it to at most `max_size` — so a small
+        ROI arrives 1:1 and nothing but its pixels is ever copied out. The
+        YUV420 main stream's Y plane is the luminance the preview needs."""
+        assert self._picam2 is not None, "start_focus() called before open()"
+        picam2 = self._picam2
+        if picam2.started:
+            picam2.stop()
+        crop = self._scaler_crop(settings.roi)
+        out_w, out_h = self._focus_output_size(crop[2], crop[3], settings.max_size)
+        sensor_size = tuple(picam2.sensor_resolution)
+        config = picam2.create_video_configuration(
+            main={"size": (out_w, out_h), "format": "YUV420"},
+            raw={"size": sensor_size},
+            buffer_count=_FOCUS_BUFFERS,
+            queue=False,
+        )
+        picam2.align_configuration(config)
+        picam2.configure(config)
+        main_cfg = picam2.camera_configuration().get("main") or {}
+        self._focus_size = tuple(int(v) for v in main_cfg.get("size", (out_w, out_h)))
+        self._focus_settings = settings
+        picam2.set_controls(self._focus_controls(settings, crop))
+        picam2.start()
+        logger.info(
+            "Focus preview started: crop %s of the sensor -> %dx%d, exposure %d us, gain %.2f",
+            crop, *self._focus_size, settings.exposure_us, settings.analogue_gain,
+        )
+
+    def update_focus(self, settings: FocusSettings) -> None:
+        current = self._focus_settings
+        if current is None or self._picam2 is None or not self._picam2.started:
+            self.start_focus(settings)
+            return
+        crop = self._scaler_crop(settings.roi)
+        same_shape = (current.max_size == settings.max_size and self._focus_size is not None
+                      and self._focus_size == self._focus_output_size(crop[2], crop[3], settings.max_size))
+        if not same_shape:
+            # A different output size needs a new configuration.
+            self.start_focus(settings)
+            return
+        self._picam2.set_controls(self._focus_controls(settings, crop))
+        self._focus_settings = settings
+
+    def focus_frame(self) -> FocusFrame:
+        settings = self._focus_settings
+        assert self._picam2 is not None and settings is not None, "focus_frame() called before start_focus()"
+        wait_s = max(settings.exposure_us, _FOCUS_MIN_FRAME_US) / 1e6 + _FRAME_GRACE_S
+        request = self._next_request(wait_s)
+        try:
+            width, height = self._focus_size or (0, 0)
+            # YUV420 comes as one (h * 3/2, stride) array: the first h rows
+            # are Y. One copy of just the visible part.
+            yuv = request.make_array("main")
+            luma = np.ascontiguousarray(yuv[:height, :width])
+            meta = request.get_metadata()
+        finally:
+            request.release()
+        exposure_us = int(meta.get("ExposureTime", 0))
+        return FocusFrame(
+            luma=luma,
+            exposure_us=exposure_us,
+            analogue_gain=float(meta.get("AnalogueGain", 0.0)),
+            exposure_end_monotonic_ns=int(meta.get("SensorTimestamp", 0)) or time.monotonic_ns(),
+            roi=settings.roi,
+        )
+
+    def stop_focus(self) -> None:
+        """Back to the still configuration on-demand captures use."""
+        self._focus_settings = None
+        self._focus_size = None
+        if self._picam2 is None:
+            return
+        if self._picam2.started:
+            self._picam2.stop()
+        self._configure(None)
+        self._requested = None
+        self.set_white_balance(self._wb_red_gain, self._wb_blue_gain, auto=self._wb_auto)
+
+    def _scaler_crop(self, roi: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
+        """`roi` in the sensor coordinates `ScalerCrop` takes, inside the
+        largest crop the pipeline allows."""
+        assert self._picam2 is not None
+        props = self._picam2.camera_properties
+        maximum = props.get("ScalerCropMaximum") or (0, 0, *props.get("PixelArraySize", self._resolution))
+        x0, y0, width, height = (int(v) for v in maximum)
+        x, y, w, h = roi_pixels(roi, width, height)
+        # Even values: the crop starts on a whole Bayer quad.
+        return x0 + (x & ~1), y0 + (y & ~1), max(2, w & ~1), max(2, h & ~1)
+
+    @staticmethod
+    def _focus_output_size(width: int, height: int, max_size: int) -> tuple[int, int]:
+        scale = min(1.0, max_size / max(width, height))
+        # The ISP wants even sizes (and picamera2 aligns the width further).
+        return max(64, int(width * scale) & ~1), max(64, int(height * scale) & ~1)
+
+    def _focus_controls(self, settings: FocusSettings, crop: tuple[int, int, int, int]) -> dict[str, Any]:
+        frame_us = max(int(settings.exposure_us), _FOCUS_MIN_FRAME_US)
+        controls: dict[str, Any] = {
+            "AeEnable": False,
+            "AwbEnable": False,
+            "ExposureTime": int(settings.exposure_us),
+            "AnalogueGain": float(settings.analogue_gain),
+            "FrameDurationLimits": (frame_us, frame_us),
+            "ScalerCrop": crop,
+        }
+        available = getattr(self._picam2, "camera_controls", None) or {}
+        if "Sharpness" in available:
+            # The ISP's sharpening would sharpen the very blur being judged.
+            controls["Sharpness"] = 0.0
+        return controls
 
     # ---- getting the pixels out of the request -------------------------------
 

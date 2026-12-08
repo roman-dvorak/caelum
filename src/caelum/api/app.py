@@ -14,6 +14,7 @@ from .routes import (
     capture_programs,
     config,
     files,
+    focus,
     frames,
     logs,
     mount,
@@ -81,6 +82,7 @@ def create_app(static_dir: Path | None = None, cors_origins: tuple[str, ...] = (
     # HTTPException after the handshake has no way to reach the client.
     app.include_router(stream.router)  # paths are already fully qualified (/api/frame/*, /ws/*)
     app.include_router(terminal.router)
+    app.include_router(focus.router)  # /ws/focus, admin only
     app.include_router(logs.router)  # paths are already fully qualified (/api/logs, /ws/logs)
     app.include_router(update.ws_router)
 

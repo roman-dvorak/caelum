@@ -1038,3 +1038,54 @@ export interface TelescopePositionSettings {
   show_stale: boolean
   label: string
 }
+
+// ---- /ws/focus -------------------------------------------------------------
+
+/** Settings of the focus preview, sent to `/ws/focus`. */
+export interface FocusSettings {
+  exposure_us: number
+  analogue_gain: number
+  /** Part of the sensor shown, as fractions [x, y, w, h] of the full field. */
+  roi: [number, number, number, number]
+  /** Longer side of the delivered frame, px; a smaller ROI comes 1:1. */
+  max_size: number
+  /** Stretch the picture for viewing (the metrics are measured before it). */
+  stretch: boolean
+  /** Measure sharpness; off for focusing by eye (e.g. in daylight). */
+  metrics: boolean
+}
+
+export interface FocusMetrics {
+  /** Median half-flux diameter of the stars, px — smaller is sharper. */
+  hfd_px: number | null
+  stars: number
+  /** Laplacian variance — larger is sharper; only comparable at one setting. */
+  sharpness: number
+  background: number
+  noise: number
+  peak: number
+  saturated: number
+}
+
+export interface FocusFrameMeta {
+  type: 'frame'
+  seq: number
+  /** From the end of the exposure to the server sending it, ms. */
+  age_ms: number | null
+  width: number
+  height: number
+  roi: [number, number, number, number]
+  exposure_us: number
+  analogue_gain: number
+  /** null when metrics are off. */
+  metrics: FocusMetrics | null
+  process_ms: number
+}
+
+export interface FocusStatus {
+  type: 'status'
+  /** `waiting`: for the camera (a capture still running); `ended`: capture resumed. */
+  state: 'waiting' | 'running' | 'ended'
+  message: string
+  camera?: string
+}

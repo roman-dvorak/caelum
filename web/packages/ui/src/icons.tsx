@@ -10,6 +10,7 @@
 import {
   Aperture,
   Crosshair,
+  Target,
   ArrowClockwise,
   BookOpen,
   Camera,
@@ -72,6 +73,7 @@ export const CpuIcon = icon(Cpu)
 export const LayersIcon = icon(Stack)
 export const DropletIcon = icon(Drop)
 export const LensIcon = icon(Crosshair)
+export const FocusIcon = icon(Target)
 export const SettingsIcon = icon(Gear)
 export const CameraIcon = icon(Camera)
 export const ProgramIcon = icon(Aperture)

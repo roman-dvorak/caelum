@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -128,6 +129,43 @@ class RawFrame:
     capture_settings: dict[str, Any] | None = None
 
 
+@dataclass(frozen=True)
+class FocusSettings:
+    """What the focus preview runs with (`CameraBackend.start_focus`).
+
+    `roi` is the part of the sensor to show, as fractions (x, y, w, h) of
+    the full field; `max_size` bounds the delivered frame's longer side —
+    a ROI smaller than that is delivered 1:1, never upscaled."""
+
+    exposure_us: int
+    analogue_gain: float = 1.0
+    roi: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
+    max_size: int = 1024
+
+
+@dataclass(frozen=True)
+class FocusFrame:
+    """One focus-preview frame: 8-bit luminance of the ROI only. Lives in
+    memory just long enough to be measured and encoded."""
+
+    luma: np.ndarray
+    exposure_us: int
+    analogue_gain: float
+    #: CLOCK_MONOTONIC at the end of the exposure.
+    exposure_end_monotonic_ns: int
+    roi: tuple[float, float, float, float]
+
+
+def roi_pixels(roi: tuple[float, float, float, float], width: int, height: int) -> tuple[int, int, int, int]:
+    """`roi` (fractions) as whole pixels (x, y, w, h) inside width x height."""
+    x, y, w, h = roi
+    x0 = min(max(int(round(x * width)), 0), width - 1)
+    y0 = min(max(int(round(y * height)), 0), height - 1)
+    w_px = min(max(int(round(w * width)), 1), width - x0)
+    h_px = min(max(int(round(h * height)), 1), height - y0)
+    return x0, y0, w_px, h_px
+
+
 class CameraStalled(RuntimeError):
     """The camera stopped delivering frames. Raised by backends that can
     tell, so the capture loop can escalate when reopening doesn't help."""
@@ -243,3 +281,64 @@ class CameraBackend(ABC):
         """One frame for `req`, best effort (see `apply_request`)."""
         record = self.apply_request(req)
         return self.finish_request(self.capture_frame(), record)
+
+    # ---- focus preview --------------------------------------------------------
+    #
+    # A continuous, low-latency preview of part of the sensor, run by the
+    # capture worker while nothing else is captured. Frames never leave
+    # memory. This default takes ordinary captures and crops them, which is
+    # all a mock or webcam needs; a backend that can stream from a sensor
+    # window (picamera2) overrides all four methods.
+
+    _focus: FocusSettings | None = None
+    #: The camera itself takes as long as the exposure (False: a simulated
+    #: one, which the default `focus_frame` slows down).
+    focus_paced: bool = True
+
+    def start_focus(self, settings: FocusSettings) -> None:
+        self._focus = settings
+        self.set_controls(settings.exposure_us, settings.analogue_gain)
+
+    def update_focus(self, settings: FocusSettings) -> None:
+        """New settings while the preview runs; they apply within a frame or
+        a few."""
+        self.start_focus(settings)
+
+    def focus_frame(self) -> FocusFrame:
+        """Blocking: the next preview frame — a fresh one, never one queued
+        from before the call."""
+        settings = self._focus
+        assert settings is not None, "focus_frame() called before start_focus()"
+        frame = self.capture_frame()
+        image = frame.image
+        height, width = image.shape[:2]
+        x, y, w, h = roi_pixels(settings.roi, width, height)
+        crop = image[y : y + h, x : x + w]
+        luma = crop if crop.ndim == 2 else _rgb_to_luma(crop)
+        scale = settings.max_size / max(w, h)
+        if scale < 1.0:
+            import cv2
+
+            luma = cv2.resize(luma, (max(1, round(w * scale)), max(1, round(h * scale))), interpolation=cv2.INTER_AREA)
+        if not self.focus_paced:
+            # Frames that cost nothing would spin the loop: hold each one
+            # for its exposure, as a real camera does.
+            time.sleep(min(max(frame.exposure_us / 1e6, 0.05), 2.0))
+        end_ns = time.monotonic_ns()
+        return FocusFrame(
+            luma=np.ascontiguousarray(luma),
+            exposure_us=frame.exposure_us,
+            analogue_gain=frame.analogue_gain,
+            exposure_end_monotonic_ns=end_ns,
+            roi=settings.roi,
+        )
+
+    def stop_focus(self) -> None:
+        """Back to on-demand captures; the next `capture_frame()` works as
+        before the preview."""
+        self._focus = None
+
+
+def _rgb_to_luma(rgb: np.ndarray) -> np.ndarray:
+    r, g, b = (rgb[..., i].astype(np.float32) for i in range(3))
+    return np.clip(0.299 * r + 0.587 * g + 0.114 * b + 0.5, 0, 255).astype(np.uint8)
