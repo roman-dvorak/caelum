@@ -48,8 +48,9 @@ async def read_version(client: redis.Redis, key_prefix: str) -> int | None:
     return int(raw) if raw is not None else None
 
 
-async def publish_changed(client: redis.Redis, key_prefix: str, version: int) -> None:
-    await client.publish(_channel(key_prefix), str(version))
+async def publish_changed(client: redis.Redis, key_prefix: str, version: int) -> int:
+    """Announce a new version; returns how many subscribers received it."""
+    return await client.publish(_channel(key_prefix), str(version))
 
 
 async def subscribe_changed(client: redis.Redis, key_prefix: str) -> AsyncIterator[int]:

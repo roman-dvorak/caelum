@@ -41,6 +41,11 @@ to do when something does not go to plan.
 
 ### 1. Check for updates
 
+caelum also checks on its own in the background, every
+`update.check_interval_h` hours (24 by default, `0` turns it off). When a newer
+release is found, administrators see a notice on the **Dashboard** linking to
+**System**. Nothing is installed until you start the update.
+
 **System → Software update → Check for updates.** caelum fetches the
 release list (the *manifest*) of the [channel](#stable-and-nightly) the
 camera follows and shows:

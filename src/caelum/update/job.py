@@ -65,13 +65,14 @@ class Updater:
     # -- checking ------------------------------------------------------------
 
     def check(self, manifest_url: str) -> None:
+        self.forget_check_of_other(manifest_url)
         self.checked_url = manifest_url
         self.checked_at = datetime.now(UTC).isoformat(timespec="seconds")
         try:
             self.available = manifest.latest_newer(manifest.fetch_manifest(manifest_url), __version__)
             self.check_error = None
         except manifest.ManifestError as exc:
-            self.available = None
+            # A failed check says nothing about a release found earlier.
             self.check_error = str(exc)
 
     def forget_check_of_other(self, manifest_url: str) -> None:

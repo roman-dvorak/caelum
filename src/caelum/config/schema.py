@@ -408,8 +408,9 @@ class UpdateConfig(StrictModel):
     "nightly" (development builds of master, see scripts/build-release.sh).
     Each channel is a static JSON manifest listing releases, with wheel paths
     relative to the manifest itself — so any web server can host a channel by
-    copying the files a release build produces. Only consulted when an admin
-    presses "check" in the UI.
+    copying the files a release build produces. Consulted when an admin
+    presses "check" in the UI and, in a managed install, in the background
+    every `check_interval_h` hours.
     """
 
     channel: Literal["stable", "nightly"] = "stable"
@@ -421,6 +422,9 @@ class UpdateConfig(StrictModel):
     def active_manifest_url(self) -> str:
         """The manifest of the channel this camera follows."""
         return self.nightly_manifest_url if self.channel == "nightly" else self.manifest_url
+    #: Hours between background checks; 0 turns them off. A found release
+    #: only raises a notice on the dashboard — nothing is installed.
+    check_interval_h: float = Field(default=24.0, ge=0.0, le=720.0)
 
 
 class PluginConfig(StrictModel):

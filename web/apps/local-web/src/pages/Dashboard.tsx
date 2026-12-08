@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Button,
   ImageViewer,
@@ -16,18 +17,22 @@ import {
   periodLabel,
   useSkySettings,
 } from '@caelum/ui'
+import { useAuth } from '../authContext.ts'
 import { useFrameStream } from '../hooks/useFrameStream.ts'
 import { useLiveOverlay } from '../hooks/useLiveOverlay.ts'
 import { useSkySetup } from '../hooks/useSkySetup.ts'
 import { useTelescope } from '../hooks/useTelescope.ts'
 import { useSkyState } from '../hooks/useSkyState.ts'
 import { useStatus } from '../hooks/useStatus.ts'
+import { useUpdateAvailable } from '../hooks/useUpdateAvailable.ts'
 
 // The header boxes share one height and shape (the Button's), so they sit
 // on a single row like the controls of Recordings and Files.
 const HEADER_BOX = 'inline-flex h-9 items-center gap-2 rounded-md border px-3 whitespace-nowrap'
 
 export function Dashboard() {
+  const { isAdmin } = useAuth()
+  const updateVersion = useUpdateAvailable(isAdmin)
   const { status, error: statusError } = useStatus()
   const { skyState, error: skyError } = useSkyState()
   const { frame, status: streamStatus } = useFrameStream()
@@ -87,6 +92,14 @@ export function Dashboard() {
             </>
           }
         />
+        {updateVersion ? (
+          <Message kind="info">
+            A new caelum version {updateVersion} is available.{' '}
+            <Link to="/system" className="underline">
+              Open System to update
+            </Link>
+          </Message>
+        ) : null}
         {statusError || skyError ? <Message kind="error">{statusError ?? skyError}</Message> : null}
       </div>
 

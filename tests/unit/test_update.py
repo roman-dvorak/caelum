@@ -187,3 +187,34 @@ def test_an_update_keeps_the_ids_bindings_the_running_release_has(tmp_path, monk
 
     pip = next(c for c in commands if c[0].endswith("/bin/pip"))
     assert pip[-1] == f"{tmp_path / 'caelum.whl'}{suffix}"
+
+
+def test_failed_check_keeps_the_release_found_earlier(tmp_path, monkeypatch):
+    from caelum.update import manifest
+    from caelum.update.job import Updater
+
+    release = manifest.Release(version="9.9.9", wheel_url="https://x/y.whl", sha256=_SHA, notes="")
+    updater = Updater(releases.ReleaseLayout(tmp_path), request_restart=lambda: None)
+    monkeypatch.setattr(manifest, "fetch_manifest", lambda _url: [release])
+    updater.check("https://x/manifest.json")
+    assert updater.available is not None
+
+    def offline(_url):
+        raise manifest.ManifestError("Cannot fetch")
+
+    monkeypatch.setattr(manifest, "fetch_manifest", offline)
+    updater.check("https://x/manifest.json")
+    assert updater.available is not None
+    assert updater.check_error == "Cannot fetch"
+
+
+def test_background_check_is_due_after_the_interval(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from caelum.main import _check_due
+
+    updater = Updater(releases.ReleaseLayout(tmp_path), request_restart=lambda: None)
+    assert _check_due(updater, 24)
+    updater.checked_at = (datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
+    assert not _check_due(updater, 24)
+    assert _check_due(updater, 0.5)

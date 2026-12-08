@@ -171,7 +171,8 @@
   "update": {
     "channel": "stable",
     "manifest_url": "https://github.com/roman-dvorak/caelum/releases/latest/download/manifest.json",
-    "nightly_manifest_url": "https://github.com/roman-dvorak/caelum/releases/download/nightly/manifest.json"
+    "nightly_manifest_url": "https://github.com/roman-dvorak/caelum/releases/download/nightly/manifest.json",
+    "check_interval_h": 24.0
   },
   "plugins": {
     "keogram": {

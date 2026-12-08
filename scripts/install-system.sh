@@ -353,6 +353,8 @@ fi
 
 DEPLOY="$("$PREFIX/current/venv/bin/python" -c 'import caelum, pathlib; print(pathlib.Path(caelum.__file__).parent / "deploy")')"
 install -m 0755 "$DEPLOY/caelum-launch" "$PREFIX/bin/caelum-launch"
+# `sudo caelum config …` from any shell; follows `current` across updates.
+ln -sfn "$PREFIX/current/venv/bin/caelum" /usr/local/bin/caelum
 
 echo "==> Configuration in $CONFIG_DIR"
 # Nothing below may race the running service rewriting its own config; the

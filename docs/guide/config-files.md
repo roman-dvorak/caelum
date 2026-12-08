@@ -336,6 +336,36 @@ Run the same loop over a list of camera addresses to roll one file out to a
 whole network of cameras; with `dry_run: true` first, you see every camera's
 differences before changing any of them.
 
+## From the camera's shell
+
+Without the web UI and without logging in — with shell access to the camera,
+the same bar as [resetting a password](/guide/security#resetting-a-forgotten-admin-password) —
+`caelum config` reads and changes the configuration:
+
+```bash
+sudo caelum config get location                      # a section, a value, or everything
+sudo caelum config set location.lat=49.1951 location.lon=16.6068
+sudo caelum config set -n exposure_policy.presets.night.target_ev=-1.6   # -n: only show
+sudo caelum config import night.json                 # a partial file, same rules as above
+```
+
+- A path is the dotted path from the Settings tree. A value is read as JSON
+  (`12`, `true`, `["night"]`, `{"a": 1}`); anything that is not JSON is
+  taken as a string, so `camera.identity.name=Brno roof` needs no extra
+  quotes inside the shell quoting.
+- It prints every change as `path: old -> new`. The whole result is
+  validated first; a wrong key or value refuses the command and nothing is
+  changed.
+- A running caelum takes the change over at once, no restart — the command
+  says so. If caelum is stopped, the change waits in `config.json` for the
+  next start. `processing` still needs a restart, as always.
+- It finds the installation through `/etc/caelum/caelum.env`. The
+  installer links `caelum` into `/usr/local/bin`; a camera installed
+  earlier and updated from the web has it as
+  `/opt/caelum/current/venv/bin/caelum`. The command exists in releases
+  after 0.6.2 — in older ones `caelum config` would try to start a second
+  service instead.
+
 ## Where the configuration lives
 
 On an installed camera the configuration is `/etc/caelum/config.json`

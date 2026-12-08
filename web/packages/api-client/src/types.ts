@@ -376,6 +376,7 @@ export interface UpdateConfig {
   /** The stable channel's manifest. */
   manifest_url: string
   nightly_manifest_url: string
+  check_interval_h?: number
 }
 
 export interface AppConfig {

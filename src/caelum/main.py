@@ -10,6 +10,7 @@ import logging
 import os
 import signal
 import threading
+from datetime import UTC, datetime
 
 import uvicorn
 
@@ -56,6 +57,11 @@ logger = logging.getLogger(__name__)
 _UPDATE_HEALTHY_AFTER_S = 60
 _SHUTDOWN_GRACE_S = 5
 _RESTART_DEADLINE_S = 60
+# First background update check this long after start, so a boot with the
+# network still coming up does not record a spurious failure.
+_UPDATE_FIRST_CHECK_S = 120
+# Re-read the interval this often, so a changed setting applies without a restart.
+_UPDATE_POLL_S = 600
 
 
 def _exit_stuck_restart() -> None:
@@ -234,12 +240,33 @@ async def _async_main(settings: Settings) -> None:
                 logger.info("Update to %s confirmed healthy", __version__)
 
         health_task = asyncio.create_task(confirm_update_when_healthy(), name="update-health")
+
+        async def check_updates_periodically() -> None:
+            updater: Updater = app.state.updater
+            await asyncio.sleep(_UPDATE_FIRST_CHECK_S)
+            while True:
+                cfg = config_manager.current.update
+                # Switched channel: what was found on the old one doesn't
+                # count, and the new one is due for a check straight away.
+                updater.forget_check_of_other(cfg.active_manifest_url)
+                if cfg.check_interval_h > 0 and not updater.busy and _check_due(updater, cfg.check_interval_h):
+                    try:
+                        await asyncio.to_thread(updater.check, cfg.active_manifest_url)
+                    except Exception:
+                        logger.exception("Background update check failed")
+                    else:
+                        if updater.available is not None:
+                            logger.info("Update %s is available", updater.available.version)
+                await asyncio.sleep(_UPDATE_POLL_S)
+
+        check_task = asyncio.create_task(check_updates_periodically(), name="update-check")
     try:
         await server.serve()
     finally:
         logger.info("caelum shutting down")
         if layout is not None:
             health_task.cancel()
+            check_task.cancel()
         capture_worker.request_stop()
         interval_scheduler.request_stop()
         thermal_poller.request_stop()
@@ -252,6 +279,13 @@ async def _async_main(settings: Settings) -> None:
         frame_sink.stop()
         derivative_pool.shutdown()
         await config_manager.stop()
+
+
+def _check_due(updater: Updater, interval_h: float) -> bool:
+    if updater.checked_at is None:
+        return True
+    elapsed = datetime.now(UTC) - datetime.fromisoformat(updater.checked_at)
+    return elapsed.total_seconds() >= interval_h * 3600
 
 
 def _exit_on_sigterm(_signum: int, _frame: object) -> None:
