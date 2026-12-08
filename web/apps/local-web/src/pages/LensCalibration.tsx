@@ -364,7 +364,7 @@ export function LensCalibration() {
         const value = Number(e.target.value)
         if (Number.isFinite(value)) change({ [key]: round(value, digits) } as Partial<LensConfig>)
       }}
-      className={`${inputClass} w-32`}
+      className={`${inputClass} w-full`}
     />
   )
 
@@ -382,61 +382,128 @@ export function LensCalibration() {
 
       {message ? <Message kind={message.kind}>{message.text}</Message> : null}
 
-      <Panel
-        title="Frame"
-        actions={
-          <div className="flex items-center gap-3">
-            {stored ? (
-              <StatusBadge>Stored: {stored.info.path.split('/').pop()}</StatusBadge>
-            ) : frozen ? (
-              <StatusBadge tone="live">Held still</StatusBadge>
-            ) : null}
-            {stored || frozen ? (
-              <Button variant="ghost" onClick={backToLive}>
-                Back to live
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel
+          title="Frame"
+          actions={
+            <div className="flex items-center gap-3">
+              {stored ? (
+                <StatusBadge>Stored: {stored.info.path.split('/').pop()}</StatusBadge>
+              ) : frozen ? (
+                <StatusBadge tone="live">Held still</StatusBadge>
+              ) : null}
+              {stored || frozen ? (
+                <Button variant="ghost" onClick={backToLive}>
+                  Back to live
+                </Button>
+              ) : (
+                <Button variant="ghost" onClick={() => void freezeLive()} disabled={!frame}>
+                  Hold this frame
+                </Button>
+              )}
+              <SkySettingsMenu settings={skyView} onChange={updateSkyView} />
+            </div>
+          }
+          bodyClassName="p-0"
+        >
+          {shown ? (
+            <ImageViewer
+              src={shown.url}
+              alt="Frame to calibrate on"
+              imgRef={imgRef}
+              zoomable
+              onImageLoad={(img) => setImageSize({ width: img.naturalWidth, height: img.naturalHeight })}
+            >
+              {skySetup && skyView.on ? (
+                <SkyCanvas
+                  lens={lens}
+                  latDeg={shown.lat}
+                  lonDeg={shown.lon}
+                  elevationM={shown.elevation}
+                  when={shown.time}
+                  hidden={skyView.hidden}
+                  maxMagnitude={skyView.maxMagnitude}
+                  symbolScale={skyView.symbolScale}
+                  opacity={skyView.opacity}
+                  interactive
+                  onPick={pick ? onPick : undefined}
+                  onStarDrag={marking ? onStarDrag : undefined}
+                  extraDraw={drawMarks}
+                />
+              ) : null}
+            </ImageViewer>
+          ) : (
+            <div className="flex aspect-video items-center justify-center text-sm text-ink-muted">
+              {streamStatus === 'connecting' ? 'Connecting to live stream…' : 'Waiting for first frame…'}
+            </div>
+          )}
+        </Panel>
+        <Panel title="Values" className="lg:sticky lg:top-4">
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Centre X (0–1)" hint="Optical centre / zenith, fraction of the width">
+                {number('center_x', 0.001, 0, 1)}
+              </Field>
+              <Field label="Centre Y (0–1)" hint="fraction of the height">
+                {number('center_y', 0.001, 0, 1)}
+              </Field>
+              <Field label="Radius" hint="Image circle edge, fraction of the shorter side">
+                {number('radius', 0.001, 0.05, 1)}
+              </Field>
+              <Field label="Field of view (°)" hint="180 = the edge is the horizon">
+                {number('fov_deg', 0.5, 90, 360, 2)}
+              </Field>
+              <Field label="North offset (°)" hint="Roll of the picture about the optical axis (against north when looking up)">
+                {number('azimuth_offset_deg', 0.5, -360, 360, 2)}
+              </Field>
+              <Field label="Camera tilt (°)" hint="How far the axis leans from the zenith (0 = straight up)">
+                {number('tilt_deg', 0.1, 0, 60, 2)}
+              </Field>
+              <Field label="Tilted towards (°)" hint="Compass azimuth of the lean: 0 N, 90 E, 180 S, 270 W">
+                {number('tilt_azimuth_deg', 1, 0, 360, 1)}
+              </Field>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Field label="Projection">
+                <select
+                  value={lens.projection}
+                  onChange={(e) => change({ projection: e.target.value as LensProjection })}
+                  className={`${inputClass} w-full`}
+                >
+                  {PROJECTIONS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <label className="flex items-start gap-2 text-sm text-ink select-none">
+                <input type="checkbox" checked={lens.mirror} onChange={(e) => change({ mirror: e.target.checked })} className="mt-1 accent-amber" />
+                <span>
+                  Mirrored — east and west swapped.
+                  <span className="block text-xs text-ink-muted">A camera looking up with north at the top sees east on the left; that needs this ticked. “Fit from stars” decides it for you.</span>
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+              <Button variant={pick === 'center' ? 'primary' : 'secondary'} onClick={() => setPick((v) => (v === 'center' ? null : 'center'))} disabled={!shown}>
+                {pick === 'center' ? 'Click the centre on the image…' : 'Pick centre on image'}
               </Button>
-            ) : (
-              <Button variant="ghost" onClick={() => void freezeLive()} disabled={!frame}>
-                Hold this frame
+              <Button variant={pick === 'edge' ? 'primary' : 'secondary'} onClick={() => setPick((v) => (v === 'edge' ? null : 'edge'))} disabled={!shown}>
+                {pick === 'edge' ? 'Click the edge of the circle…' : 'Pick circle edge on image'}
               </Button>
-            )}
-            <SkySettingsMenu settings={skyView} onChange={updateSkyView} />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3 border-t border-border-subtle pt-4">
+              <Button variant="primary" onClick={() => void save()} disabled={busy !== null || !dirty}>
+                {busy === 'save' ? 'Saving…' : 'Save lens'}
+              </Button>
+              <Button variant="ghost" onClick={() => saved && setLens(saved)} disabled={!dirty}>
+                Reset to saved
+              </Button>
+            </div>
           </div>
-        }
-        bodyClassName="p-0"
-      >
-        {shown ? (
-          <ImageViewer
-            src={shown.url}
-            alt="Frame to calibrate on"
-            imgRef={imgRef}
-            zoomable
-            onImageLoad={(img) => setImageSize({ width: img.naturalWidth, height: img.naturalHeight })}
-          >
-            {skySetup && skyView.on ? (
-              <SkyCanvas
-                lens={lens}
-                latDeg={shown.lat}
-                lonDeg={shown.lon}
-                elevationM={shown.elevation}
-                when={shown.time}
-                hidden={skyView.hidden}
-                maxMagnitude={skyView.maxMagnitude}
-                symbolScale={skyView.symbolScale}
-                opacity={skyView.opacity}
-                interactive
-                onPick={pick ? onPick : undefined}
-                onStarDrag={marking ? onStarDrag : undefined}
-                extraDraw={drawMarks}
-              />
-            ) : null}
-          </ImageViewer>
-        ) : (
-          <div className="flex aspect-video items-center justify-center text-sm text-ink-muted">
-            {streamStatus === 'connecting' ? 'Connecting to live stream…' : 'Waiting for first frame…'}
-          </div>
-        )}
-      </Panel>
+        </Panel>
+      </div>
 
       <Panel title="Mark stars by hand">
         <div className="flex flex-col gap-4">
@@ -580,70 +647,6 @@ export function LensCalibration() {
               />
             </div>
           ) : null}
-        </div>
-      </Panel>
-
-      <Panel title="Values">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end gap-4">
-            <Field label="Centre X (0–1)" hint="Optical centre / zenith, fraction of the width">
-              {number('center_x', 0.001, 0, 1)}
-            </Field>
-            <Field label="Centre Y (0–1)" hint="fraction of the height">
-              {number('center_y', 0.001, 0, 1)}
-            </Field>
-            <Field label="Radius" hint="Image circle edge, fraction of the shorter side">
-              {number('radius', 0.001, 0.05, 1)}
-            </Field>
-            <Field label="Field of view (°)" hint="180 = the edge is the horizon">
-              {number('fov_deg', 0.5, 90, 360, 2)}
-            </Field>
-            <Field label="North offset (°)" hint="Roll of the picture about the optical axis (against north when looking up)">
-              {number('azimuth_offset_deg', 0.5, -360, 360, 2)}
-            </Field>
-            <Field label="Camera tilt (°)" hint="How far the axis leans from the zenith (0 = straight up)">
-              {number('tilt_deg', 0.1, 0, 60, 2)}
-            </Field>
-            <Field label="Tilted towards (°)" hint="Compass azimuth of the lean: 0 N, 90 E, 180 S, 270 W">
-              {number('tilt_azimuth_deg', 1, 0, 360, 1)}
-            </Field>
-          </div>
-          <div className="flex flex-wrap items-end gap-4">
-            <Field label="Projection">
-              <select
-                value={lens.projection}
-                onChange={(e) => change({ projection: e.target.value as LensProjection })}
-                className={`${inputClass} min-w-72`}
-              >
-                {PROJECTIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <label className="flex items-center gap-2 pb-2 text-sm text-ink select-none">
-              <input type="checkbox" checked={lens.mirror} onChange={(e) => change({ mirror: e.target.checked })} className="accent-amber" />
-              <span>
-                Mirrored — east and west swapped.
-                <span className="block text-xs text-ink-muted">A camera looking up with north at the top sees east on the left; that needs this ticked. “Fit from stars” decides it for you.</span>
-              </span>
-            </label>
-            <Button variant={pick === 'center' ? 'primary' : 'secondary'} onClick={() => setPick((v) => (v === 'center' ? null : 'center'))} disabled={!shown}>
-              {pick === 'center' ? 'Click the centre on the image…' : 'Pick centre on image'}
-            </Button>
-            <Button variant={pick === 'edge' ? 'primary' : 'secondary'} onClick={() => setPick((v) => (v === 'edge' ? null : 'edge'))} disabled={!shown}>
-              {pick === 'edge' ? 'Click the edge of the circle…' : 'Pick circle edge on image'}
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-3 border-t border-border-subtle pt-4">
-            <Button variant="primary" onClick={() => void save()} disabled={busy !== null || !dirty}>
-              {busy === 'save' ? 'Saving…' : 'Save lens'}
-            </Button>
-            <Button variant="ghost" onClick={() => saved && setLens(saved)} disabled={!dirty}>
-              Reset to saved
-            </Button>
-          </div>
         </div>
       </Panel>
 
