@@ -177,6 +177,7 @@ and the camera simply carries on.
 | *Update check failed: … is not valid JSON* / *Malformed release entry* | The URL does not point at a release manifest. | Check `update.manifest_url`. |
 | *Not enough disk space: … MB free, the install needs about … MB* | See [Disk space](#disk-space). | Free some space and try again. |
 | *Checksum mismatch for … — refusing to install it* | The downloaded file is not the one the manifest describes (a broken download or a wrong file on the server). | Try again later; if it persists, the release server needs fixing. |
+| *Installing with uv failed (…) — trying again with pip* | uv could not install the release; pip gets a go. | Nothing, if the update then finishes. Otherwise see the next line. |
 | *pip exited with status 1* | A dependency could not be installed — most often no access to PyPI. | **Show install log** has pip's own message. |
 | *python exited with status 1* | The start test failed: the release does not work on this system. | Report it with the install log; stay on the current release. |
 | *x.y.z is already the running version* | — | Nothing to do. |
@@ -187,10 +188,16 @@ there), so it survives closing the page.
 
 ## Disk space
 
-A new release needs about as much disk as the running one (every Python
-dependency is installed afresh) plus a couple hundred MB for pip — typically
-a few hundred MB. Before downloading anything the update checks for that much
-free space. If it is short, retention deletes frames that are **already
+Releases are installed with [uv](https://docs.astral.sh/uv/), which keeps
+every package once in `/opt/caelum/uv-cache` and hardlinks its files into
+each release's virtualenv: a new release takes only the space of the
+packages that changed — a few MB when only caelum itself did. Packages no
+release uses any more are dropped from the cache once they add up to
+500 MB.
+
+Before downloading anything the update still checks for the worst case —
+as much space as the running release plus a couple hundred MB, as if every
+dependency changed — and that much has to be free. If it is short, retention deletes frames that are **already
 uploaded** ahead of their age limit, keeping the usual
 `retention.min_free_space_mb` free on top; frames not yet uploaded are never
 deleted for an update. If that is still not enough, the update stops with
@@ -223,9 +230,9 @@ wheel file**: download it on any computer, open the camera's web interface,
 pick the file and confirm *Install … ? caelum will restart.* The rest —
 progress, start test, switch and rollback — is identical.
 
-pip still needs to reach PyPI for any dependency that changed since the
-running release; dependencies already installed once come from the service
-account's pip cache. The release notes say when a release changes
+The camera still needs to reach PyPI for any dependency that changed since
+the running release; dependencies already installed once come from
+`/opt/caelum/uv-cache`. The release notes say when a release changes
 dependencies.
 
 ## How it works
@@ -236,7 +243,9 @@ dependencies.
    with its release notes.
 2. **Update** downloads that release's wheel (verifying its SHA-256 from the
    manifest) and installs it into a fresh virtualenv,
-   `/opt/caelum/releases/<version>`, next to the running release. The camera
+   `/opt/caelum/releases/<version>`, next to the running release — with the
+   running release's uv, or pip if it has none (releases before 0.6.6) or
+   uv fails. The camera
    keeps capturing meanwhile; the install log streams into the page.
 3. The new release is smoke-tested (`import caelum.main` in its own venv),
    then `current` is switched to it, `previous` to the release that was
@@ -245,7 +254,7 @@ dependencies.
 4. Once the new release has run for a minute, it confirms itself healthy and
    removes releases other than `current` and `previous`.
 
-If anything before the switch fails — download, checksum, pip, smoke test —
+If anything before the switch fails — download, checksum, install, smoke test —
 the running release is never touched; the page shows the error.
 
 The same actions are available to scripts, as an admin:

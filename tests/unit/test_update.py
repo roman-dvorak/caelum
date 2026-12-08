@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -158,7 +159,8 @@ def test_pip_gets_a_long_timeout_and_many_retries_for_slow_links(tmp_path, monke
     commands: list[list[str]] = []
     monkeypatch.setattr(releases, "wheel_version", lambda _w: "0.6.0")
     monkeypatch.setattr(releases, "_read_pyvenv_cfg", lambda _p: {"executable": "/usr/bin/python3"})
-    monkeypatch.setattr(releases, "_run", lambda cmd, _log: commands.append([str(c) for c in cmd]))
+    monkeypatch.setattr(releases, "_run", lambda cmd, _log, env=None: commands.append([str(c) for c in cmd]))
+    monkeypatch.setattr(releases, "_uv_binary", lambda: None)
 
     assert releases.install_release(layout, tmp_path / "caelum.whl", lambda _m: None) == "0.6.0"
 
@@ -178,7 +180,8 @@ def test_an_update_keeps_the_ids_bindings_the_running_release_has(tmp_path, monk
     commands: list[list[str]] = []
     monkeypatch.setattr(releases, "wheel_version", lambda _w: "0.6.0")
     monkeypatch.setattr(releases, "_read_pyvenv_cfg", lambda _p: {"executable": "/usr/bin/python3"})
-    monkeypatch.setattr(releases, "_run", lambda cmd, _log: commands.append([str(c) for c in cmd]))
+    monkeypatch.setattr(releases, "_run", lambda cmd, _log, env=None: commands.append([str(c) for c in cmd]))
+    monkeypatch.setattr(releases, "_uv_binary", lambda: None)
     monkeypatch.setattr(
         releases.importlib.util, "find_spec", lambda name: object() if installed and name == "ids_peak" else None
     )
@@ -187,6 +190,80 @@ def test_an_update_keeps_the_ids_bindings_the_running_release_has(tmp_path, monk
 
     pip = next(c for c in commands if c[0].endswith("/bin/pip"))
     assert pip[-1] == f"{tmp_path / 'caelum.whl'}{suffix}"
+
+
+def _uv_layout(tmp_path, monkeypatch, run):
+    from types import SimpleNamespace
+
+    layout = SimpleNamespace(current=tmp_path / "cur", releases=tmp_path / "releases", version_of=lambda _p: "0.5.0")
+    monkeypatch.setattr(releases, "wheel_version", lambda _w: "0.6.0")
+    monkeypatch.setattr(
+        releases, "_read_pyvenv_cfg",
+        lambda _p: {"executable": "/usr/bin/python3", "include-system-site-packages": "true"},
+    )
+    monkeypatch.setattr(releases, "_uv_binary", lambda: "/opt/uv")
+    monkeypatch.setattr(releases, "_run", run)
+    monkeypatch.setattr(releases.importlib.util, "find_spec", lambda _name: None)
+    wheel = tmp_path / "caelum.whl"
+    with zipfile.ZipFile(wheel, "w") as zf:
+        zf.writestr("caelum/constraints-rpi.txt", "numpy==1.24.2\n")
+    return layout, wheel
+
+
+def test_update_builds_the_venv_with_uv_and_a_shared_cache(tmp_path, monkeypatch):
+    calls: list[tuple[list[str], dict | None]] = []
+    layout, wheel = _uv_layout(tmp_path, monkeypatch, lambda cmd, _log, env=None: calls.append((list(cmd), env)))
+
+    assert releases.install_release(layout, wheel, lambda _m: None) == "0.6.0"
+
+    venv_cmd, env = calls[0]
+    assert venv_cmd[:3] == ["/opt/uv", "venv", "--seed"]
+    assert "--system-site-packages" in venv_cmd and "/usr/bin/python3" in venv_cmd
+    assert env["UV_CACHE_DIR"] == str(tmp_path / "uv-cache")
+    assert env["UV_HTTP_TIMEOUT"] == "120" and env["UV_PYTHON_DOWNLOADS"] == "never"
+    install, _ = calls[1]
+    assert install[:3] == ["/opt/uv", "pip", "install"]
+    constraints = install[install.index("-c") + 1]
+    assert open(constraints).read() == "numpy==1.24.2\n"
+    assert install[-1] == str(wheel)
+    assert not any(c[0].endswith("/bin/pip") for c, _ in calls)
+
+
+def test_update_falls_back_to_pip_when_uv_fails(tmp_path, monkeypatch):
+    calls: list[list[str]] = []
+
+    def run(cmd, _log, env=None):
+        calls.append(list(cmd))
+        if cmd[:3] == ["/opt/uv", "pip", "install"]:
+            raise releases.UpdateError("uv exited with status 2")
+
+    layout, wheel = _uv_layout(tmp_path, monkeypatch, run)
+
+    assert releases.install_release(layout, wheel, lambda _m: None) == "0.6.0"
+    pip = next(c for c in calls if c[0].endswith("/bin/pip"))
+    # The constraints were written again for the fresh attempt.
+    assert open(pip[pip.index("-c") + 1]).read() == "numpy==1.24.2\n"
+    assert calls[-1][-1] == "import caelum.main"
+
+
+def test_uv_cache_is_emptied_only_when_stale_files_pile_up(tmp_path, monkeypatch):
+    cache = tmp_path / "uv-cache"
+    cache.mkdir()
+    linked = cache / "linked.bin"
+    linked.write_bytes(b"x" * 1024)
+    os.link(linked, tmp_path / "in-a-venv.bin")
+    (cache / "stale.bin").write_bytes(b"y" * 2048)
+    assert releases.stale_cache_mb(cache) == 2048 / (1024 * 1024)
+
+    calls: list[list[str]] = []
+    monkeypatch.setattr(releases, "_run", lambda cmd, _log, env=None: calls.append(list(cmd)))
+    releases.trim_uv_cache("/opt/uv", cache, lambda _m: None)
+    assert calls == [["/opt/uv", "cache", "prune"]]
+
+    monkeypatch.setattr(releases, "_UV_CACHE_STALE_MB", 0.001)
+    calls.clear()
+    releases.trim_uv_cache("/opt/uv", cache, lambda _m: None)
+    assert calls == [["/opt/uv", "cache", "prune"], ["/opt/uv", "cache", "clean"]]
 
 
 def test_failed_check_keeps_the_release_found_earlier(tmp_path, monkeypatch):

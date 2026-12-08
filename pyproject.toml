@@ -56,6 +56,8 @@ dependencies = [
     "packaging>=23.0",
     "boto3>=1.35",
     "rawpy>=0.21",
+    # Builds the next release's venv on a web update (caelum/update/releases.py).
+    "uv>=0.13",
 ]
 
 [project.urls]

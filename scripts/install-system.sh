@@ -316,9 +316,10 @@ else
   echo "==> Installing caelum $VERSION into $RELEASE"
   rm -rf "$RELEASE"
   # Built as the service account, exactly like a web update does it: the
-  # release ends up owned by it, and pip fills the account's own cache
-  # (~/.cache/pip, its home being $DATA_DIR), so later web updates only
-  # download what changed.
+  # release ends up owned by it. uv (a dependency of caelum) installs it
+  # from $PREFIX/uv-cache, the cache web updates use too — the venv
+  # hardlinks its files from there, so later updates only download and
+  # store what changed. pip takes over if uv can't.
   install -d -o "$SVC_USER" -g "$SVC_USER" "$RELEASE"
   install -m 0644 "$WHEEL" "$RELEASE/$(basename "$WHEEL")"
   WHEEL="$RELEASE/$(basename "$WHEEL")"
@@ -334,9 +335,22 @@ else
     unzip -p "$WHEEL" caelum/constraints-rpi.txt > "$RELEASE/constraints.txt"
     PIP_ARGS+=(-c "$RELEASE/constraints.txt")
   fi
-  as_svc() { runuser -u "$SVC_USER" -- env HOME="$DATA_DIR" "$@"; }
+  as_svc() {
+    runuser -u "$SVC_USER" -- env HOME="$DATA_DIR" UV_CACHE_DIR="$PREFIX/uv-cache" \
+      UV_HTTP_TIMEOUT=120 UV_HTTP_RETRIES=10 UV_PYTHON_DOWNLOADS=never UV_NO_PROGRESS=1 "$@"
+  }
+  install -d -o "$SVC_USER" -g "$SVC_USER" "$PREFIX/uv-cache"
   as_svc python3 -m venv "${VENV_ARGS[@]}" "$RELEASE/venv"
-  as_svc "$RELEASE/venv/bin/pip" install -q --disable-pip-version-check "${PIP_ARGS[@]}" "$WHEEL$EXTRAS"
+  # The uv the wheel asks for, into the venv first (pip), then the rest with it.
+  UV_REQ="$(unzip -p "$WHEEL" 'caelum-*.dist-info/METADATA' | sed -n 's/^Requires-Dist: \(uv[<>=!~ ][^;]*\)$/\1/p' | head -1)"
+  if [[ -n "$UV_REQ" ]] \
+    && as_svc "$RELEASE/venv/bin/pip" install -q --disable-pip-version-check "$UV_REQ" \
+    && as_svc "$RELEASE/venv/bin/uv" pip install -q --python "$RELEASE/venv/bin/python" "${PIP_ARGS[@]}" "$WHEEL$EXTRAS"; then
+    :
+  else
+    echo "    uv unavailable or failed — installing with pip"
+    as_svc "$RELEASE/venv/bin/pip" install -q --disable-pip-version-check "${PIP_ARGS[@]}" "$WHEEL$EXTRAS"
+  fi
   as_svc "$RELEASE/venv/bin/python" -c "import caelum.main"
   rm -f "$WHEEL"
 
