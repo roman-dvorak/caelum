@@ -41,6 +41,22 @@ def test_no_derivative_before_live_flush_interval_elapses():
     assert _push(worker, datetime(2026, 1, 1, 22, 0, tzinfo=UTC)) is None
 
 
+def test_by_default_the_day_is_rewritten_every_quarter_of_an_hour(monkeypatch):
+    """Between two rewrites the columns are in memory only; that is also the
+    widest gap a restart can leave."""
+    from caelum.derivatives import keogram
+
+    clock = [1000.0]
+    monkeypatch.setattr(keogram.time, "monotonic", lambda: clock[0])
+    worker = KeogramWorker({"seconds_per_pixel": 600})
+    start = datetime(2026, 1, 1, 22, 0, tzinfo=UTC)
+    assert _push(worker, start) is None
+    clock[0] += 14 * 60
+    assert _push(worker, start + timedelta(minutes=14)) is None
+    clock[0] += 60
+    assert _push(worker, start + timedelta(minutes=15)) is not None
+
+
 def test_image_covers_the_whole_day_with_a_time_axis_band():
     keogram = _push(_worker(), datetime(2026, 1, 1, 22, 0, tzinfo=UTC))
 

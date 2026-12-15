@@ -16,7 +16,9 @@ runs — same file, so it is viewable (and uploaded) as it grows rather than
 as a pile of partial copies — and written a last time when the next day
 starts. The file is also the worker's memory: after a restart, an update or
 a settings change, the first frame of a day picks the day's image back up
-from disk and keeps painting into it.
+from disk and keeps painting into it. What was painted since the last rewrite
+lives in memory only and is not recovered: those columns — at most
+`live_flush_interval_s` of them — stay black.
 """
 
 from __future__ import annotations
@@ -46,7 +48,10 @@ from .pool import derivative_path
 logger = logging.getLogger(__name__)
 
 
-_LIVE_FLUSH_INTERVAL_S = 300.0  # rewrite the day's keogram at most this often
+#: Rewrite the day's keogram at most this often. Also the widest gap a
+#: restart can leave in it — the price of not rewriting a large file (and
+#: uploading it) every few minutes.
+_LIVE_FLUSH_INTERVAL_S = 900.0
 #: Never wider than this: seconds_per_pixel is raised for the day instead.
 _MAX_WIDTH_PX = 20000
 #: Height of the time-axis band under the image.
@@ -67,6 +72,8 @@ class KeogramSettings(BaseModel):
     #: image circle's diameter in sensor pixels).
     max_height: int | None = Field(default=None, ge=16, le=16384)
     #: How often the day's keogram file is rewritten while the day runs.
+    #: Between two rewrites the new columns are in memory only: a restart or
+    #: a settings change loses them, leaving a black gap of up to this long.
     live_flush_interval_s: float = Field(default=_LIVE_FLUSH_INTERVAL_S, ge=0.0)
     #: When a keogram day starts: `"sunrise"` or local `"HH:MM"`. Unset
     #: follows the global `observation_day.start`, which is also what the

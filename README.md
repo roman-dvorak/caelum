@@ -492,7 +492,7 @@ it: it picks the day's image back up from disk (see below).
 ### Keogram
 
 One image per [observation day](#observation-day), rewritten in place every
-`live_flush_interval_s` (default 5 min) while the day runs and a last time
+`live_flush_interval_s` (default 15 min) while the day runs and a last time
 when the next day starts — so a whole night is one file that grows, not a new
 partial copy every few minutes. The file
 (`derivatives/YYYY/MM/DD/keogram/<day-start>_keogram_keogram.png`, the

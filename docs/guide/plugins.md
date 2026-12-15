@@ -232,7 +232,7 @@ labels.
   no stripes. When a frame belongs to a new day, the old day's image is the
   finished keogram.
 - **`create_derivative`** returns the finished keogram of a day that just
-  ended, if there is one; otherwise, once `live_flush_interval_s` (five
+  ended, if there is one; otherwise, once `live_flush_interval_s` (15
   minutes by default) has passed, the current day's keogram so far. Both are
   kind `keogram`, stamped with the day's *start*, so they are the same file:
   `derivatives/YYYY/MM/DD/keogram/<day-start>_keogram_keogram.png`, rewritten
@@ -241,9 +241,11 @@ labels.
 One file per night that fills in as the night goes on is what makes the
 keogram useful *during* the night, and that file is also the worker's memory:
 after a restart, a web update or a settings change, the first frame of the day
-loads it back and keeps painting. A file with another layout (a different
-`seconds_per_pixel`, a recalibrated lens, a keogram from before 0.5.14)
-is not carried over — that day starts again.
+loads it back and keeps painting. The columns painted since the file was last
+written are in memory only and are lost with it — a restart or a settings
+change leaves a black gap of up to `live_flush_interval_s`. A file with
+another layout (a different `seconds_per_pixel`, a recalibrated lens, a
+keogram from before 0.5.14) is not carried over — that day starts again.
 
 Settings: `seconds_per_pixel`, `max_fill_s`, `max_height` (cap the resolution;
 unset is full), `live_flush_interval_s`, and `day_start` — `"sunrise"` or
