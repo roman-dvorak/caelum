@@ -78,13 +78,15 @@ zone. Until this is right, the camera exposes for somebody else's sky.
 ## Focus and check the picture
 
 Point the camera at the sky and open **Focus**: a live, zoomed view with a
-sharpness number. Click a star, turn the lens until the number is at its best
-and lock it. Leave the exposure alone — caelum adjusts it and the gain by
+sharpness number. Start by day: click a distant object (100 m or more away), turn the lens
+until the number is at its best and lock it, then check on the stars on the
+first clear night. Leave the exposure alone — caelum adjusts it and the gain by
 itself, within limits for each part of the day. **Live stream** shows frames
 as they come. The camera then captures around the clock: a frame every minute
 by day and every 30 seconds at night.
 
-- [Focusing](/guide/focusing)
+- [Focusing the lens](/manual#focusing-the-lens)
+- [The Focus page](/guide/focusing)
 - [Exposure control](/guide/exposure)
 - [Lens & sky overlay](/guide/lens-calibration)
 - [Storage & retention](/guide/storage)

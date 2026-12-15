@@ -159,10 +159,12 @@ logo. The preview is the real rendering; changes take effect once saved. See
 
 ### Focus
 
-A live, zoomed view of part of the sensor with a sharpness measure — star
-size (HFD) at night, edge sharpness by day — for focusing the lens. Regular
-capture pauses while the preview runs, and nothing is stored. See
-[Focusing](/guide/focusing).
+A live, zoomed view of part of the sensor with a sharpness measure — edge
+sharpness by day, star size (HFD) at night — for focusing the lens. Start by
+day and finish on the stars. Regular
+capture pauses while the preview runs, and nothing is stored. How to focus:
+[Focusing the lens](/manual#focusing-the-lens); what the values mean:
+[The Focus page](/guide/focusing).
 
 ### Lens
 
@@ -251,5 +253,9 @@ Notes on how the local interface works:
   `config_version` is managed by the server and `redis` is a connection
   setting, which is why both are locked.
 - Plugins are written back with `PUT /api/plugins/{id}`.
-- The focus preview runs over `/ws/focus` — see
-  [Focusing](/guide/focusing#for-scripts).
+- The [focus preview](/guide/focusing) runs over the `/ws/focus` WebSocket
+  (administrators only). The browser sends `settings` messages with
+  `exposure_us`, `analogue_gain`, `roi` (fractions of the frame), `max_size`,
+  `stretch` and `metrics`; the camera answers with a JSON `frame` message
+  carrying the measurements, followed by the JPEG, and waits for an `ack`
+  before it sends the next one.

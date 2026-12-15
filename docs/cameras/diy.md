@@ -46,7 +46,7 @@ by the maintainers the way [AMASC01](/cameras/amasc01) is.
    `--camera picamera2` or `--camera opencv`.
 2. Set your observing site (`location.lat`, `location.lon`) in the config —
    sun and moon geometry depend on it. See [Concepts](/guide/concepts).
-3. [Focus the lens](/guide/focusing) with the live preview on the **Focus**
+3. [Focus the lens](/manual#focusing-the-lens) with the live preview on the **Focus**
    page.
 4. Check the first frames in the [web interface](/guide/web-ui) and widen the
    exposure presets if your optics are slower or faster than the defaults.

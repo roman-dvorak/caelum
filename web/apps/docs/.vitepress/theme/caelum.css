@@ -188,6 +188,10 @@ html:not(.dark) {
 .vp-doc .photo-row img { width: 100%; height: 260px; object-fit: cover; border-radius: 8px; }
 .vp-doc .photo-row video { width: 100%; height: auto; border-radius: 8px; background: #000; }
 .vp-doc figure.photo { margin: 24px 0; }
+/* Inline SVG diagrams (docs/guide/focusing.md): colours from the theme. */
+.vp-doc figure.diagram { margin: 24px 0; }
+.vp-doc figure.diagram svg { display: block; width: 100%; height: auto; max-width: 680px; margin: 0 auto; color: var(--vp-c-text-1); }
+.vp-doc figure.diagram figcaption { margin-top: 8px; font-size: 14px; color: var(--vp-c-text-2); text-align: center; }
 .vp-doc figure.photo img { border-radius: 8px; }
 .vp-doc figcaption { margin-top: 6px; font-size: 13px; color: var(--vp-c-text-3); }
 .vp-doc img.screenshot, .vp-doc p > img[src*="/screenshots/"] {

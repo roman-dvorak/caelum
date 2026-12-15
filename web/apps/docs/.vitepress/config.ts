@@ -212,7 +212,7 @@ export default withMermaid(defineConfig({
         {
           text: 'Set up the camera',
           items: [
-            { text: 'Focusing', link: '/guide/focusing' },
+            { text: 'Focus page', link: '/guide/focusing' },
             { text: 'Lens & sky overlay', link: '/guide/lens-calibration' },
             { text: 'Exposure control', link: '/guide/exposure' },
             { text: 'Camera backends', link: '/guide/cameras' },

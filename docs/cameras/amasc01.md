@@ -86,7 +86,7 @@ AMASC01 needs one Ethernet cable to a PoE+ switch or injector. Mounting,
 focusing and network setup are covered in the
 [AMASC01 installation guide](https://astrometers.eu/docs/AMASC01/installation/);
 the software side of focusing — the live preview and the sharpness
-measure — is in [Focusing](/guide/focusing).
+measure — is in [Focusing the lens](/manual#focusing-the-lens).
 
 ![Connecting AMASC01 through a PoE+ injector](/images/amasc01/poe-adapter-diagram.webp)
 

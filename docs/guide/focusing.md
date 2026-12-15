@@ -1,84 +1,25 @@
 ---
-title: Focusing an allsky camera
-description: 'How to focus an allsky camera with caelum: the Focus page shows a live, zoomed window of the sensor and measures star size (HFD) and sharpness, at night on the stars or by day on the horizon.'
+title: The Focus page
+description: 'Reference for the caelum Focus page: what HFD, sharpness, peak and the other values mean, the view controls, when the live preview ends, which camera backends support it, and troubleshooting.'
 ---
 
-# Focusing the camera
+# The Focus page
 
-An allsky lens is focused by hand, once, and then stays where it is for
-months. **Manage → Focus** in the web interface is the tool for that moment:
-a live, zoomed view of a small part of the sensor, several frames a second,
-with a number that tells you how sharp the picture is. You need an
-administrator account.
+**Manage → Focus** is a live, zoomed view of part of the sensor with a
+sharpness measure, used for focusing the lens. You need an administrator
+account.
 
-::: warning Capture pauses while you focus
+**How to focus — by day first, then on the stars, turning past the best
+value and back — is in the user manual:
+[Focusing the lens](/manual#focusing-the-lens).** This page is the reference
+for what the Focus page shows and how it behaves.
+
+::: warning Capture pauses while the preview runs
 The Focus page takes the camera over. Regular frames are not captured while
 the preview runs, so the recordings and the keogram have a gap for those
 minutes. Preview frames are held in memory only — nothing is stored or
 uploaded. Capture resumes as soon as you press **Stop** or leave the page.
 :::
-
-## In short
-
-1. Open **Manage → Focus** and press **Start**.
-2. Click a star (at night) or a distant, detailed object (by day) to centre
-   the view on it.
-3. Turn the lens slowly and watch the big number under **Measure**:
-   - **HFD** in pixels, at night — **smaller is sharper**,
-   - **Sharpness**, when no stars are found — **larger is sharper**.
-4. Go past the best value, come back to it, lock the lens.
-5. Press **Stop**. Capture carries on by itself.
-
-## At night, on the stars
-
-A clear night is the best time to focus: a star is a point, so every bit of
-blur shows, and HFD measures it directly.
-
-1. Press **Start** with the zoom at **Full** and find a part of the sky with a
-   few bright stars — near the middle of the picture rather than at the
-   horizon.
-2. **Click one of the stars.** The view centres on it and zooms to **4×**.
-3. Set the **exposure** so that the star is clearly visible but not
-   saturated: start at 100 ms with gain 4 and go up to about 250 ms if the
-   stars are faint. Watch **Peak** — it should stay below 255. If the page
-   warns about saturated pixels, shorten the exposure or lower the gain.
-4. **Turn the lens a little and wait a second** for the number to settle.
-   The graph under the picture shows the last readings, with the best value
-   so far as a dashed line.
-5. Keep turning in the same direction until the HFD starts to grow again, then
-   come back until the curve touches the dashed line.
-6. Lock the lens (lock ring or screw) and check that the number did not move
-   while you did.
-7. Switch to **Full** and look at stars closer to the edge. On a fisheye lens
-   the edge is never as sharp as the centre; if it is clearly worse on one
-   side only, the lens or the sensor is tilted.
-
-::: tip
-Changing the zoom, the centre, the exposure or the gain clears the graph,
-because readings taken with different settings cannot be compared. Set these
-first, then turn the lens.
-:::
-
-## By day
-
-Without stars the page falls back to **Sharpness**, which works on anything
-with fine detail.
-
-1. Point the view at something distant and detailed — a mast, treetops or
-   roofs on the horizon. For a fisheye lens anything further than a few
-   metres is at infinity.
-2. Use a short exposure (around 1 ms or less in daylight) and gain 1, so that
-   nothing is burnt out.
-3. Turn the lens until **Sharpness** is at its highest, the same way as
-   above: past the peak and back.
-
-Sharpness depends on the light as well as on the focus, so a cloud passing
-over the sun moves the number too. Compare readings a few seconds apart, not
-across minutes. If you prefer to judge by eye, untick **Measure sharpness**
-and just watch the picture at 4× or 8×.
-
-A daytime focus is a good start. Check it on the stars on the first clear
-night — it usually takes one small correction.
 
 ## What the page shows
 
@@ -157,16 +98,14 @@ too slowly for turning a lens, but it is the number to watch over weeks:
 |---|---|
 | *Waiting for the camera…* for a while | A long night exposure is finishing; the preview starts right after it. |
 | The picture is black | Raise the exposure or the gain, and tick **Stretch for viewing**. |
-| **Stars: 0** on a clear night | The stars are too faint or far out of focus: raise the exposure, turn the lens until points appear, or click directly on a bright star. |
+| **Stars: 0** on a clear night | The stars are too faint or far out of focus: raise the exposure, turn the lens until points appear, or click directly on a bright star. Far out of focus, it is easier to start by day. |
 | A warning about saturated pixels | Shorten the exposure or lower the gain; pick a fainter star. |
 | The number jumps around | Thin cloud, or you are touching the camera. Let go and wait a second between turns. |
 | *Preview ended: taken over by another session* | The Focus page was opened in another tab or by another administrator. |
 
-## For scripts
+## Over SSH with X forwarding
 
-The page talks to the camera over the `/ws/focus` WebSocket (administrators
-only): the browser sends `settings` messages with `exposure_us`,
-`analogue_gain`, `roi` (fractions of the frame), `max_size`, `stretch` and
-`metrics`; the camera answers with a JSON `frame` message carrying the
-measurements, followed by the JPEG, and expects an `ack` before it sends the
-next one. See [HTTP API](/guide/api) for authentication.
+::: info TODO
+Focusing over an SSH session with X forwarding (`ssh -X`), without the web
+interface. This section is not written yet.
+:::

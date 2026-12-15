@@ -11,7 +11,7 @@
 
 - [Home](https://caelum.astrometers.eu/): Overview of caelum and its features.
 - [Getting started](https://caelum.astrometers.eu/getting-started.html): From a camera to the first night of allsky images – install, log in, set the observing site, check the picture and publish it.
-- [Manual](https://caelum.astrometers.eu/manual.html): How the system works, what happens through the day and night, where the data goes, and how to operate and look after the camera.
+- [Manual](https://caelum.astrometers.eu/manual.html): How the system works, what happens through the day and night, where the data goes, and how to focus the lens (by day first, then on the stars), and how to operate and look after the camera.
 
 ## Documentation
 
@@ -20,7 +20,7 @@
 - [Concepts](https://caelum.astrometers.eu/guide/concepts.html): Sky state from real Sun and Moon geometry, sky periods, and how exposure and storage policies key off them.
 - [Camera backends](https://caelum.astrometers.eu/guide/cameras.html): picamera2 for Raspberry Pi camera modules, IDS peak for IDS industrial cameras, OpenCV/V4L2 for USB webcams and a mock backend for development.
 - [Exposure control](https://caelum.astrometers.eu/guide/exposure.html): Closed feedback loop on exposure time and gain inside per-period envelopes, with the camera auto-exposure disabled.
-- [Focusing](https://caelum.astrometers.eu/guide/focusing.html): Focusing an allsky lens with the live Focus page — a zoomed window of the sensor with star size (HFD) and sharpness, at night on the stars or by day on the horizon.
+- [The Focus page](https://caelum.astrometers.eu/guide/focusing.html): Reference for the live focus preview — HFD, sharpness and the other values, view controls, when the preview ends, backend support, troubleshooting. The focusing procedure itself is in the Manual.
 - [Storage & retention](https://caelum.astrometers.eu/guide/storage.html): What is kept at full resolution, thumbnails, overlays, and how old files are rotated out.
 - [Upload & archive](https://caelum.astrometers.eu/guide/upload.html): Uploading frames to a permanent remote archive with rsync, SCP or S3, and the JSON manifests the remote viewer reads.
 - [Web interface](https://caelum.astrometers.eu/guide/web-ui.html): The web interface page by page — dashboard, live stream, recordings, settings, capture programs, plugins, overlay, focus, lens, white balance, logs, system and accounts.
