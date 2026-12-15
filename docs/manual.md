@@ -152,6 +152,8 @@ administrators only.
 | **Capture programs** | Choose, check and test what the camera captures in each slot. |
 | **Plugins** | Turn plugins on and off and set their options. |
 | **Overlay** | Edit the overlay: text, masks, images. |
+| **Focus** | A live, zoomed view of the sensor with a sharpness measure, for focusing the lens. |
+| **Lens** | Calibrate the fisheye lens on the stars, so caelum can draw the sky over the picture. |
 | **White balance** | Set colour balance on the newest frame's raw data, previewed live. |
 | **Terminal** | A shell on the camera, in the browser. |
 | **Logs** | Everything caelum has logged since it started, live. |
@@ -166,9 +168,11 @@ A walk through every page: [Web interface](/guide/web-ui).
 should be at most a minute or two old, and the sky period should match the
 sky outside. **System** shows the free disk space and the temperatures.
 
-**Focus.** Turn the lens and watch the **focus score** on the Dashboard; the
-highest value is the sharpest image. A bright star field at night is the best
-target.
+**Focus.** Open **Focus**, press **Start** and click a star: the page shows a
+live, zoomed view and the star size (HFD) several times a second. Turn the
+lens until the number is as small as it gets, lock the lens and press
+**Stop**. Regular capture pauses while the preview runs. By day, focus on the
+horizon instead. Step by step: [Focusing](/guide/focusing).
 
 **Download raw data.** In **Recordings**, open a day and a frame and download
 its DNG — or browse the archive in [Caelum Viewer](/viewer).
@@ -219,7 +223,7 @@ Step by step, with every message explained: [Updates](/guide/updates).
 |---|---|
 | The Dashboard says *Waiting for first frame* | At night the first exposure can take up to 15 s — wait a minute. If it stays, look at **Logs** for camera errors. |
 | Frames are black by day or white at night | **Location** and **time zone** in Settings, and the camera clock — the sky period on the Dashboard must match the real sky. |
-| Frames are blurred | Focus — see above — and dew on the dome. |
+| Frames are blurred | Dew on the dome, or the focus: compare the **focus score** on the Dashboard with earlier clear nights and refocus — see [Focusing](/guide/focusing). |
 | Nothing new in Caelum Viewer | Upload settings, and **Logs**: every upload pass is logged, failures with the reason. |
 | The disk is filling up | Upload is failing, so files wait for the server and are only removed at the free-space limit. Fix upload, or adjust the retention settings. |
 | An update failed | Nothing to do: the camera keeps, or goes back to, the release that worked. The reason is in **System → Software update** and in **Logs**. |

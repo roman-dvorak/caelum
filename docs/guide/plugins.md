@@ -312,6 +312,46 @@ on a thread; a heavy stateless computation goes to the process pool.**
 `DerivativePool` hands every worker a reference to the same process pool for
 exactly this purpose.
 
+## Timelapse videos
+
+The `timelapse` plugin (disabled by default) makes a video of every day and
+of every night. When the sky leaves the *day* or the *night* period, it reads
+that period's frames back from disk — nothing is buffered in memory while the
+period runs — and encodes them with `ffmpeg` to H.264:
+
+```text
+timelapses/<date>/<start>_day_clean.mp4
+timelapses/<date>/<start>_night_clean.mp4
+```
+
+```json
+{
+  "timelapse": {
+    "enabled": true,
+    "settings": {
+      "fps": 24,
+      "generate_clean": true,
+      "generate_with_overlay": false,
+      "retention_days": 30,
+      "min_frames": 10
+    }
+  }
+}
+```
+
+- `generate_clean` / `generate_with_overlay` — the plain video, and a second
+  one (`…_overlay.mp4`) with the overlay as it is configured when the video is
+  made. The second one needs the overlay plugin enabled.
+- `fps` — frames per second of the video, 1 to 60.
+- `retention_days` — how long the videos stay on the camera; `0` keeps them
+  for good. This is separate from the retention of frames.
+- `min_frames` — a period with fewer frames (a restart, a short test) makes no
+  video.
+
+`ffmpeg` must be installed on the camera; without it the plugin logs a
+warning and makes nothing. The videos are in the `timelapses/` directory,
+under **Files** in the web interface.
+
 ## Worked example: the overlay plugin
 
 `OverlayWorker` (id `overlay`) is what backs the web UI's visual overlay

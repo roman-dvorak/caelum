@@ -42,11 +42,20 @@ function pageUrl(relativePath: string): string {
   return `${siteUrl}/${path}`
 }
 
+/** Breadcrumb parents for the structured data: path prefix, name, URL. */
+const SECTIONS: [string, string, string][] = [
+  ['cameras/', 'Cameras', `${siteUrl}/cameras/`],
+  ['guide/', 'Documentation', `${siteUrl}/guide/`],
+]
+
 // `withMermaid` renders ```mermaid blocks (the diagrams in the manual) in
 // the browser; their colours come from theme/caelum.css, not from mermaid's
 // own themes, so they follow light and dark mode like everything else.
 export default withMermaid(defineConfig({
   title: 'caelum',
+  // Inner pages are found by what they are about ("focusing", "keogram"),
+  // so every title also says what caelum is.
+  titleTemplate: ':title | caelum allsky camera software',
   description: 'Software stack for allsky and astronomical cameras',
   base,
   srcDir: '../../../docs',
@@ -95,6 +104,39 @@ export default withMermaid(defineConfig({
       ['meta', { name: 'twitter:title', content: title }],
       ['meta', { name: 'twitter:description', content: description }],
     ]
+    if (pageData.relativePath !== 'index.md' && pageData.frontmatter.layout !== 'home') {
+      // Inner pages: what the page is, when it changed and where it sits.
+      const org = { '@type': 'Organization', name: DEVELOPER_NAME, url: DEVELOPER_URL }
+      const section = SECTIONS.find(([prefix]) => pageData.relativePath.startsWith(prefix))
+      const crumbs = [{ name: 'caelum', item: `${siteUrl}/` }]
+      if (section && pageUrl(pageData.relativePath) !== section[2]) crumbs.push({ name: section[1], item: section[2] })
+      crumbs.push({ name: pageData.title, item: url })
+      head.push([
+        'script',
+        { type: 'application/ld+json' },
+        JSON.stringify({
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'TechArticle',
+              headline: pageData.title,
+              description,
+              url,
+              image: ogImage,
+              inLanguage: 'en',
+              ...(pageData.lastUpdated ? { dateModified: new Date(pageData.lastUpdated).toISOString() } : {}),
+              author: org,
+              publisher: org,
+              isPartOf: { '@type': 'WebSite', name: 'caelum', url: `${siteUrl}/` },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: crumbs.map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, ...crumb })),
+            },
+          ],
+        }),
+      ])
+    }
     if (pageData.relativePath === 'index.md') {
       head.push([
         'script',
@@ -141,8 +183,10 @@ export default withMermaid(defineConfig({
       pattern: 'https://github.com/roman-dvorak/caelum/edit/master/docs/:path',
     },
 
-    // One sidebar per top-level section. Getting started, the manual and the
-    // web viewer are single pages with their own outline (`sidebar: false`).
+    // One sidebar per top-level section, grouped by what the reader is doing
+    // rather than by how the code is organised. Getting started, the manual
+    // and the web viewer are single pages with their own outline
+    // (`sidebar: false`); the first two are still listed, as the way in.
     sidebar: {
       '/cameras/': [
         {
@@ -157,40 +201,53 @@ export default withMermaid(defineConfig({
       ],
       '/': [
         {
-          text: 'Overview',
+          text: 'Start',
           items: [
-            { text: 'Introduction', link: '/guide/' },
+            { text: 'Getting started', link: '/getting-started' },
+            { text: 'User manual', link: '/manual' },
             { text: 'Installation', link: '/guide/installation' },
-            { text: 'Concepts', link: '/guide/concepts' },
+            { text: 'Web interface', link: '/guide/web-ui' },
           ],
         },
         {
-          text: 'Running a camera',
+          text: 'Set up the camera',
           items: [
-            { text: 'Camera backends', link: '/guide/cameras' },
+            { text: 'Focusing', link: '/guide/focusing' },
+            { text: 'Lens & sky overlay', link: '/guide/lens-calibration' },
             { text: 'Exposure control', link: '/guide/exposure' },
+            { text: 'Camera backends', link: '/guide/cameras' },
+          ],
+        },
+        {
+          text: 'Data',
+          items: [
             { text: 'Storage & retention', link: '/guide/storage' },
             { text: 'Upload & archive', link: '/guide/upload' },
-          ],
-        },
-        {
-          text: 'Operating',
-          items: [
-            { text: 'Web interface', link: '/guide/web-ui' },
-            { text: 'Configuration files', link: '/guide/config-files' },
-            { text: 'Access & security', link: '/guide/security' },
-            { text: 'HTTP API', link: '/guide/api' },
-            { text: 'Deployment', link: '/guide/deployment' },
-            { text: 'Updates', link: '/guide/updates' },
-            { text: 'Plugins', link: '/guide/plugins' },
-            { text: 'Lens & sky overlay', link: '/guide/lens-calibration' },
-          ],
-        },
-        {
-          text: 'Reference',
-          items: [
             { text: 'Capture programs', link: '/capture-programs' },
             { text: 'Capture sets in DNG', link: '/dng-capture-sets' },
+          ],
+        },
+        {
+          text: 'Operate',
+          items: [
+            { text: 'Configuration files', link: '/guide/config-files' },
+            { text: 'Access & security', link: '/guide/security' },
+            { text: 'Updates', link: '/guide/updates' },
+            { text: 'Deployment', link: '/guide/deployment' },
+          ],
+        },
+        {
+          text: 'Extend & integrate',
+          items: [
+            { text: 'Plugins', link: '/guide/plugins' },
+            { text: 'HTTP API', link: '/guide/api' },
+          ],
+        },
+        {
+          text: 'How it works',
+          items: [
+            { text: 'Introduction', link: '/guide/' },
+            { text: 'Concepts', link: '/guide/concepts' },
             { text: 'Running from source', link: '/guide/development' },
           ],
         },

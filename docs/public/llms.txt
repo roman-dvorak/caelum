@@ -20,9 +20,11 @@
 - [Concepts](https://caelum.astrometers.eu/guide/concepts.html): Sky state from real Sun and Moon geometry, sky periods, and how exposure and storage policies key off them.
 - [Camera backends](https://caelum.astrometers.eu/guide/cameras.html): picamera2 for Raspberry Pi camera modules, IDS peak for IDS industrial cameras, OpenCV/V4L2 for USB webcams and a mock backend for development.
 - [Exposure control](https://caelum.astrometers.eu/guide/exposure.html): Closed feedback loop on exposure time and gain inside per-period envelopes, with the camera auto-exposure disabled.
+- [Focusing](https://caelum.astrometers.eu/guide/focusing.html): Focusing an allsky lens with the live Focus page — a zoomed window of the sensor with star size (HFD) and sharpness, at night on the stars or by day on the horizon.
 - [Storage & retention](https://caelum.astrometers.eu/guide/storage.html): What is kept at full resolution, thumbnails, overlays, and how old files are rotated out.
 - [Upload & archive](https://caelum.astrometers.eu/guide/upload.html): Uploading frames to a permanent remote archive with rsync, SCP or S3, and the JSON manifests the remote viewer reads.
-- [Web interface](https://caelum.astrometers.eu/guide/web-ui.html): Dashboard, live stream, settings, plugins, recordings, files and terminal.
+- [Web interface](https://caelum.astrometers.eu/guide/web-ui.html): The web interface page by page — dashboard, live stream, recordings, settings, capture programs, plugins, overlay, focus, lens, white balance, logs, system and accounts.
+- [HTTP API](https://caelum.astrometers.eu/guide/api.html): API keys, reading the camera state and changing parameters from scripts, with curl examples.
 - [Access & security](https://caelum.astrometers.eu/guide/security.html): Accounts, roles, sessions, preview access and the web terminal.
 - [Deployment](https://caelum.astrometers.eu/guide/deployment.html): Raspberry Pi installer, systemd service, and the static archive and remote viewer on Apache.
 - [Configuration files](https://caelum.astrometers.eu/guide/config-files.html): Export, and changing part of the configuration with a partial JSON file — merge rules, preview, examples, API.
