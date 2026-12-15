@@ -17,6 +17,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 import cv2
@@ -31,29 +32,35 @@ def ffmpeg_available() -> bool:
     return shutil.which("ffmpeg") is not None
 
 
-def encode_timelapse(frames: list[np.ndarray], fps: int, out_path: Path, tmp_root: Path) -> Path | None:
-    """`frames`: BGR uint8 arrays, in chronological order. `tmp_root` is the
+def encode_timelapse(frames: Iterable[np.ndarray], fps: int, out_path: Path, tmp_root: Path) -> Path | None:
+    """`frames`: BGR uint8 arrays, in chronological order — consumed one at a
+    time, each written to the sequence before the next is asked for, so pass
+    a generator: a night is thousands of frames and a list of them does not
+    fit in a Raspberry Pi's memory. `tmp_root` is the
     parent directory for the temporary JPEG-sequence directory — pass a
     location on the same disk as `out_path` (e.g. `data_dir/timelapses/.tmp`),
     not the OS default temp dir, which may be RAM-backed (tmpfs) on a
     memory-constrained device and a full night's frame sequence can run into
     gigabytes.
 
-    Returns `out_path` on success, `None` on any failure (missing binary,
-    subprocess error, timeout) — logs, never raises. Callers must treat a
+    Returns `out_path` on success, `None` when there were no frames and on
+    any failure (missing binary, subprocess error, timeout) — logs, never
+    raises. Callers must treat a
     `None` return as "skip this variant," not a fatal error.
     """
     if not ffmpeg_available():
         logger.warning("ffmpeg not found on PATH — skipping timelapse encode for %s", out_path)
         return None
-    if not frames:
-        return None
 
     tmp_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="seq_", dir=tmp_root) as tmp:
         tmp_dir = Path(tmp)
-        for i, frame in enumerate(frames):
-            cv2.imwrite(str(tmp_dir / f"seq_{i:06d}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        count = 0
+        for frame in frames:
+            cv2.imwrite(str(tmp_dir / f"seq_{count:06d}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            count += 1
+        if count == 0:
+            return None
 
         out_path.parent.mkdir(parents=True, exist_ok=True)
         cmd = [

@@ -98,6 +98,46 @@ def test_build_skips_encoding_below_min_frames(tmp_path):
     assert result == []
 
 
+def test_frames_reach_the_encoder_one_at_a_time(tmp_path, monkeypatch):
+    """A night is thousands of frames — gigabytes once decoded. Each one is
+    decoded only when the encoder asks for it and handed over before the
+    next, never collected into a list first."""
+    import numpy as np
+
+    from caelum.derivatives import timelapse
+
+    start = datetime(2026, 9, 20, 18, 0, tzinfo=UTC)
+    end = datetime(2026, 9, 20, 20, 0, tzinfo=UTC)
+    for minute in range(6):
+        _touch(paths.thumbnail_path(tmp_path, start.replace(minute=minute)))
+
+    decoded: list[str] = []
+
+    def fake_load(path):
+        decoded.append(path.name)
+        # One unreadable file drops out of the sequence without ending it.
+        return None if len(decoded) == 3 else np.zeros((4, 6, 3), dtype=np.uint8)
+
+    decoded_when_asked: list[int] = []
+
+    def fake_encode(frames, fps, out_path, tmp_root):
+        assert iter(frames) is frames, "a sequence was passed — every frame is already in memory"
+        assert decoded == [], "frames were decoded before the encoder asked for any"
+        for _ in frames:
+            decoded_when_asked.append(len(decoded))
+        return out_path
+
+    monkeypatch.setattr(timelapse, "_load_frame_bgr", fake_load)
+    monkeypatch.setattr(timelapse, "encode_timelapse", fake_encode)
+
+    worker = TimelapseWorker({"min_frames": 5})
+    worker.data_dir = tmp_path
+    (derivative,) = worker._build(PeriodWindow(period="night", start_at=start, end_at=end), kind="night")
+
+    assert decoded_when_asked == [1, 2, 4, 5, 6]
+    assert derivative.metadata["frame_count"] == 5
+
+
 class _StubConfigManager:
     def __init__(self, config: AppConfig) -> None:
         self.current = config

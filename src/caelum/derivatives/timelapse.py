@@ -3,10 +3,11 @@
 Triggered by `PeriodTrackingMixin` (derivatives/base.py) when `sky_state.period`
 transitions out of "day" or "night" — see that class's docstring for how a
 5-value `SkyPeriod` enum still produces exactly 2 triggers/day. Source
-frames are enumerated lazily from disk for the closed `[start, end)` window
-(never buffered in memory across the whole period), preferring the raw
-frame when one was saved for a timestamp and falling back to the thumbnail
-otherwise. Encoding is a `subprocess` call to `ffmpeg` (see `video_encode.py`);
+frames are enumerated from disk for the closed `[start, end)` window and
+decoded one at a time on their way into the encoder (never buffered in
+memory across the whole period — a winter night is gigabytes of decoded
+frames), preferring the raw frame when one was saved for a timestamp and
+falling back to the thumbnail otherwise. Encoding is a `subprocess` call to `ffmpeg` (see `video_encode.py`);
 overlay burn-in (optional, using whichever template is active *at generation
 time*) is the same `overlay_render.py` the live
 view and stored thumbnails use. Thumbnails stored with the overlay burned in
@@ -16,11 +17,13 @@ view and stored thumbnails use. Thumbnails stored with the overlay burned in
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import cv2
+import numpy as np
 from pydantic import BaseModel, Field
 
 from caelum.capture.metadata import FrameMetadata
@@ -171,29 +174,33 @@ class TimelapseWorker(PeriodTrackingMixin, Plugin):
         frame_paths: list[Path],
         overlay_elements: list[OverlayElementDef] | None,
     ) -> Derivative | None:
-        frames = []
-        for path in frame_paths:
-            image = _load_frame_bgr(path)
-            if image is None:
-                continue
-            if overlay_elements:
-                metadata = _load_metadata(path)
-                # A thumbnail stored with `overlay_mode = "burn"` already has
-                # an overlay in it — don't draw a second one on top.
-                if metadata is not None and metadata.overlay != "burned":
-                    elements = build_elements(overlay_elements, metadata)
-                    layer = render_layer(elements, (image.shape[1], image.shape[0]), data_dir / "overlay_assets")
-                    image = composite_bgr(image, layer)
-            frames.append(image)
-        if not frames:
-            return None
+        frame_count = 0
+
+        def frames() -> Iterator[np.ndarray]:
+            """Decoded (and overlaid) as the encoder asks for them: only one
+            frame of the period is in memory at any time."""
+            nonlocal frame_count
+            for path in frame_paths:
+                image = _load_frame_bgr(path)
+                if image is None:
+                    continue
+                if overlay_elements:
+                    metadata = _load_metadata(path)
+                    # A thumbnail stored with `overlay_mode = "burn"` already has
+                    # an overlay in it — don't draw a second one on top.
+                    if metadata is not None and metadata.overlay != "burned":
+                        elements = build_elements(overlay_elements, metadata)
+                        layer = render_layer(elements, (image.shape[1], image.shape[0]), data_dir / "overlay_assets")
+                        image = composite_bgr(image, layer)
+                frame_count += 1
+                yield image
 
         variant = "overlay" if overlay_elements else "clean"
         out_dir = paths.date_dir(data_dir, "timelapses", window.end_at)
         out_path = out_dir / f"{paths.timestamp_stem(window.start_at)}_{kind}_{variant}.mp4"
         tmp_root = data_dir / "timelapses" / ".tmp"
 
-        written = encode_timelapse(frames, self._cfg.fps, out_path, tmp_root)
+        written = encode_timelapse(frames(), self._cfg.fps, out_path, tmp_root)
         if written is None:
             return None
 
@@ -207,7 +214,7 @@ class TimelapseWorker(PeriodTrackingMixin, Plugin):
                 "variant": variant,
                 "start_at": window.start_at.isoformat(),
                 "end_at": window.end_at.isoformat(),
-                "frame_count": len(frames),
+                "frame_count": frame_count,
             },
         )
 

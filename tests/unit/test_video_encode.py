@@ -43,6 +43,34 @@ def test_encode_timelapse_produces_a_real_video_file(tmp_path):
 
 
 @pytest.mark.skipif(not ffmpeg_available(), reason="ffmpeg not installed")
+def test_encode_timelapse_takes_frames_from_a_generator(tmp_path):
+    """How the timelapse passes them: produced one at a time, each written
+    to the sequence before the next is asked for."""
+    alive = 0
+    most_alive = 0
+
+    def frames():
+        nonlocal alive, most_alive
+        for frame in _frames(5):
+            alive += 1
+            most_alive = max(most_alive, alive)
+            yield frame
+            alive -= 1
+
+    out_path = tmp_path / "out.mp4"
+    assert encode_timelapse(frames(), fps=10, out_path=out_path, tmp_root=tmp_path / ".tmp") == out_path
+    assert out_path.stat().st_size > 0
+    assert most_alive == 1
+
+
+@pytest.mark.skipif(not ffmpeg_available(), reason="ffmpeg not installed")
+def test_encode_timelapse_returns_none_when_the_generator_yields_nothing(tmp_path):
+    out_path = tmp_path / "out.mp4"
+    assert encode_timelapse(iter(()), fps=10, out_path=out_path, tmp_root=tmp_path / ".tmp") is None
+    assert not out_path.exists()
+
+
+@pytest.mark.skipif(not ffmpeg_available(), reason="ffmpeg not installed")
 def test_encode_timelapse_returns_none_on_bad_fps(tmp_path):
     # fps=0 is invalid for ffmpeg's -framerate; must fail cleanly, not raise.
     out_path = tmp_path / "out.mp4"
