@@ -122,7 +122,11 @@ up.
 
 **Shown: UTC or the site's local time.** The site's timezone is
 `location.timezone`, an IANA name such as `Europe/Prague` (Settings offers
-the list; an unknown name is refused). It is what "local" means everywhere:
+the list; an unknown name is refused). The coordinates beside it are checked
+the same way: `lat` −90…90, `lon` −180…360 (east positive), `elevation_m`
+−500…9000. A stored value outside that — older releases did not check —
+does not keep the camera from starting: it goes back to the default, with
+an error in the log that names it. It is what "local" means everywhere:
 
 | Where | What you get |
 |---|---|

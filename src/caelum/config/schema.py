@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import math
-from datetime import UTC, tzinfo
+from datetime import tzinfo
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from caelum import __version__
 
@@ -112,31 +112,34 @@ class CameraConfig(StrictModel):
 
 
 class LocationConfig(StrictModel):
-    lat: float = 50.0755
-    lon: float = 14.4378
-    elevation_m: float = 200.0
+    """Where the camera stands. Everything about the sky — sun and moon, the
+    day/night periods, the observation day — is computed from it, so a value
+    that cannot be a place on Earth is refused when it is entered. (One that
+    an older release let into the stored config: see `load_stored`.)"""
+
+    #: Degrees, north positive.
+    lat: float = Field(default=50.0755, ge=-90.0, le=90.0, allow_inf_nan=False)
+    #: Degrees, east positive; 0…360 is accepted as well as -180…180.
+    lon: float = Field(default=14.4378, ge=-180.0, le=360.0, allow_inf_nan=False)
+    elevation_m: float = Field(default=200.0, ge=-500.0, le=9000.0, allow_inf_nan=False)
     #: IANA name of the site's timezone. Nothing is stored in it — files and
     #: the API are UTC throughout — it is what "local time" means wherever a
     #: time is shown: the overlay's `captured_at_local`, the keogram's axis,
     #: the observation day, the web interface.
     timezone: str = "Europe/Prague"
 
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (KeyError, ValueError, OSError) as exc:
+            raise ValueError(f"{value!r} is not a known IANA timezone (e.g. 'Europe/Prague')") from exc
+        return value
+
     @property
     def tzinfo(self) -> tzinfo:
-        """The site's timezone; UTC for a name this system does not know (a
-        config written by hand — the API refuses one, see `site_timezone`)."""
-        try:
-            return site_timezone(self.timezone)
-        except ValueError:
-            return UTC
-
-
-def site_timezone(name: str) -> ZoneInfo:
-    """`ZoneInfo(name)`, with one `ValueError` for every way a name can be wrong."""
-    try:
-        return ZoneInfo(name)
-    except (KeyError, ValueError, OSError) as exc:
-        raise ValueError(f"location.timezone {name!r} is not a known IANA timezone (e.g. 'Europe/Prague')") from exc
+        return ZoneInfo(self.timezone)
 
 
 #: `"sunrise"` or a local wall-clock time `"HH:MM"` — shared by every setting
@@ -603,6 +606,14 @@ def _stored_entry(data: dict, loc: tuple) -> tuple[dict, str, str] | None:
     return entry
 
 
+#: Settings older releases stored without checking the value (up to 0.6.9 any
+#: number was a latitude, any string a timezone) — see `load_stored`.
+_CHECKED_SINCE = frozenset({"location.lat", "location.lon", "location.elevation_m", "location.timezone"})
+#: A value of the right type that is merely not acceptable; a wrong type is
+#: a broken file and still refused.
+_OUT_OF_RANGE = frozenset({"greater_than_equal", "less_than_equal", "finite_number", "value_error"})
+
+
 def load_stored(raw: str) -> AppConfig:
     """Load a config this install stored itself (disk, Redis) — leniently.
 
@@ -619,6 +630,10 @@ def load_stored(raw: str) -> AppConfig:
     Anything invalid in a document of this release's own (or an older one's)
     still raises — that is a broken file or a release that cannot read its
     predecessor's config, and starting on guessed values would hide either.
+    The exception is `_CHECKED_SINCE`: settings whose values older releases
+    stored unchecked. One of those out of range goes back to its default
+    with an error in the log, because a camera that does not start cannot
+    be put right from its web interface.
     API writes and imports stay strict."""
     data = json.loads(raw)
     written_by = data.pop(_WRITTEN_BY, None) if isinstance(data, dict) else None
@@ -636,9 +651,18 @@ def load_stored(raw: str) -> AppConfig:
             error = exc.errors()[0]
             is_unknown = error["type"] == "extra_forbidden"
             entry = _stored_entry(data, error["loc"]) if isinstance(data, dict) else None
-            if entry is None or not (is_unknown or downgrade):
+            unchecked = entry is not None and entry[2] in _CHECKED_SINCE and error["type"] in _OUT_OF_RANGE
+            if entry is None or not (is_unknown or downgrade or unchecked):
                 raise
             parent, key, path = entry
+            if unchecked and not downgrade:
+                logger.error(
+                    "Config: %s = %r is not valid (%s). Using the default until it is corrected "
+                    "in Settings or with `caelum config set %s=…`.",
+                    path, parent[key], error["msg"], path,
+                )
+                del parent[key]
+                continue
             del parent[key]
             (unknown if is_unknown else reset).append(path)
     if unknown:

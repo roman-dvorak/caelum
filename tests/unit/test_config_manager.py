@@ -326,10 +326,32 @@ async def test_updates_refuse_an_unknown_timezone(tmp_path):
     )
     await mgr.start()
     try:
-        with pytest.raises(ValueError, match="not a known IANA timezone"):
+        with pytest.raises(ValidationError, match="not a known IANA timezone"):
             await mgr.update({"location": {"timezone": "Europe/Pragu"}})
+        # Latitude and longitude swapped: astropy would refuse it at startup.
+        with pytest.raises(ValidationError, match="location.lat"):
+            await mgr.update({"location": {"lat": -121.9, "lon": 37.8}})
+        assert mgr.current.location.lat == AppConfig().location.lat
         assert mgr.current.location.timezone == "Europe/Prague"
         await mgr.update({"location": {"timezone": "America/Santiago"}})
         assert mgr.current.location.timezone == "America/Santiago"
     finally:
         await mgr.stop()
+
+
+def test_stored_location_out_of_range_does_not_keep_caelum_from_starting(tmp_path, caplog):
+    """Releases up to 0.6.9 stored any number as a coordinate; one that is
+    not a place on Earth goes back to the default, loudly, and the rest of
+    the location is kept."""
+    data = AppConfig().model_dump(mode="json")
+    data["location"] = {"lat": -121.9, "lon": 37.8, "elevation_m": 110.0, "timezone": "America/Los_Angels"}
+    (tmp_path / "config.json").write_text(json.dumps(data))
+    with caplog.at_level("ERROR"):
+        config = store_disk.read(tmp_path / "config.json")
+
+    defaults = AppConfig().location
+    assert (config.location.lat, config.location.lon) == (defaults.lat, 37.8)
+    assert config.location.elevation_m == 110.0
+    assert config.location.timezone == defaults.timezone
+    assert "location.lat = -121.9 is not valid" in caplog.text
+    assert "location.timezone = 'America/Los_Angels' is not valid" in caplog.text

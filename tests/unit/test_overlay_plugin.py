@@ -3,9 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 
-import pytest
-
-from caelum.config.schema import AppConfig, LocationConfig, site_timezone
+from caelum.config.schema import AppConfig, LocationConfig
 from caelum.derivatives.overlay import ASTROMETERS_LOGO, OverlaySettings, OverlayWorker
 from tests.factories import make_processed_frame
 
@@ -173,9 +171,3 @@ def test_label_local_time_is_the_sites_timezone_not_the_systems():
 
     worker.config_manager = _SiteConfig("America/Santiago")
     assert worker.provide_overlay_elements(frame)[0].payload["text"] == "21:05:09 UTC · 18:05:09 -03"
-
-
-def test_unknown_site_timezone_falls_back_to_utc():
-    assert LocationConfig(timezone="Mars/Olympus").tzinfo is UTC
-    with pytest.raises(ValueError, match="not a known IANA timezone"):
-        site_timezone("Mars/Olympus")
