@@ -9,8 +9,8 @@ import {
   Panel,
   TrashIcon,
   DOCS_URL,
-  formatTimestamp,
   inputClass,
+  Time,
 } from '@caelum/ui'
 import { useAuth } from '../authContext.ts'
 import { localApiClient } from '../services/client.ts'
@@ -99,7 +99,7 @@ export function Users() {
                       </select>
                     </td>
                     <td className="hidden px-2 py-2 font-mono text-xs text-ink-muted sm:table-cell">
-                      {formatTimestamp(user.last_login_at)}
+                      <Time iso={user.last_login_at} date />
                     </td>
                     <td className="px-2 py-2 text-right">
                       {user.username === context?.username ? null : (
@@ -226,7 +226,7 @@ function ApiKeys({
                   </td>
                   <td className="px-2 py-2 font-mono text-xs">{key.username}</td>
                   <td className="hidden px-2 py-2 font-mono text-xs text-ink-muted sm:table-cell">
-                    {key.last_used_at ? formatTimestamp(key.last_used_at) : 'never'}
+                    <Time iso={key.last_used_at} date fallback="never" />
                   </td>
                   <td className="px-2 py-2 text-right">
                     <button

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import numpy as np
 
 from caelum.config.schema import AppConfig, LocationConfig, ObservationDayConfig
-from caelum.derivatives.keogram import AXIS_HEIGHT_PX, KeogramWorker, meridian_column
+from caelum.derivatives.keogram import AXIS_HEIGHT_PX, KeogramWorker, meridian_column, time_axis
 from caelum.derivatives.pool import derivative_path, write_derivative
 from tests.factories import make_image, make_processed_frame
 
@@ -156,3 +157,16 @@ def test_meridian_runs_north_to_south_and_follows_the_north_offset():
 def test_max_height_caps_the_resolution():
     column = meridian_column(np.zeros((1000, 1000, 3), np.uint8), _CFG.camera.lens, max_height=300)
     assert column.shape == (300, 1, 3)
+
+
+def test_axis_time_chooses_between_site_time_and_utc():
+    # +05:30 puts the hour ticks half an hour away from the UTC ones.
+    cfg = _CFG.model_copy(update={"location": LocationConfig(timezone="Asia/Kolkata")}, deep=True)
+    when = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    site = _push(_worker({"seconds_per_pixel": 60}, cfg=cfg), when).image[-AXIS_HEIGHT_PX:]
+    utc = _push(_worker({"seconds_per_pixel": 60, "axis_time": "utc"}, cfg=cfg), when).image[-AXIS_HEIGHT_PX:]
+
+    window = (datetime(2026, 1, 1, 6, 30, tzinfo=UTC), datetime(2026, 1, 2, 6, 30, tzinfo=UTC))  # 12:00 in Kolkata
+    assert np.array_equal(site, time_axis(1440, *window, ZoneInfo("Asia/Kolkata")))
+    assert np.array_equal(utc, time_axis(1440, *window, UTC))
+    assert not np.array_equal(site, utc)

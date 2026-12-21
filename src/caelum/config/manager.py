@@ -25,7 +25,7 @@ from typing import Any
 import redis.asyncio as redis
 
 from . import store_disk, store_redis
-from .schema import AppConfig
+from .schema import AppConfig, site_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +135,11 @@ class ConfigManager:
         with self._lock:
             merged = _deep_merge(self._current.model_dump(mode="json"), patch)
             merged["config_version"] = self._current.config_version + 1
-        return AppConfig.model_validate(merged)
+        config = AppConfig.model_validate(merged)
+        # Checked on the way in rather than in the schema: a config already
+        # on disk with a bad name must still load (it falls back to UTC).
+        site_timezone(config.location.timezone)
+        return config
 
     async def update(self, patch: dict[str, Any]) -> AppConfig:
         """Validate and apply a partial patch, bump config_version, apply it

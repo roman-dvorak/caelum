@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { CameraManifest, DateIndex } from '@caelum/api-client'
-import { DateStrip, KeogramStrip, Message, OverlayToggle, SkySettingsMenu, useSkySettings } from '@caelum/ui'
+import { DateStrip, KeogramStrip, Message, OverlayToggle, SkySettingsMenu, useSiteTimezone, useSkySettings } from '@caelum/ui'
 import { GalleryItem, type SkyView } from '../components/GalleryItem.tsx'
 import { useCameraManifest } from '../hooks/useCameraManifest.ts'
 import { useDateIndex } from '../hooks/useDateIndex.ts'
@@ -16,6 +16,8 @@ export function CameraDetail() {
 
 function CameraDetailView({ slug }: { slug: string }) {
   const { manifest, error: manifestError, loading: manifestLoading } = useCameraManifest(slug)
+  // Published together with the location; without it the times stay UTC.
+  useSiteTimezone(manifest?.timezone)
   const [userSelectedDate, setUserSelectedDate] = useState<string | null>(null)
 
   const latestDate = useMemo(() => {

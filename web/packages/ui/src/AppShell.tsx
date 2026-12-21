@@ -4,6 +4,7 @@ import { AstroMetersLogo } from './AstroMetersLogo.js'
 import { BUILD_INFO, DEVELOPER_NAME, DEVELOPER_URL, DOCS_URL } from './brand.js'
 import { BookIcon, CloseIcon, MenuIcon } from './icons.js'
 import { ThemeToggle } from './theme.js'
+import { TimeToggle } from './time.js'
 import { buttonClass } from './buttonClass.js'
 import { navItemClass } from './navigation.js'
 import type { NavItem, NavSection } from './navigation.js'
@@ -116,6 +117,7 @@ export function AppShell({
 
         <div className="flex flex-col gap-2 border-t border-border-subtle p-3">
           {footer}
+          <TimeToggle />
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
               <ThemeToggle />

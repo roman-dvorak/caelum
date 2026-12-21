@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { connectUpdateLog, type LogEntry, type UpdateChannel, type UpdateStatusResponse } from '@caelum/api-client'
-import { Button, DownloadIcon, Message, Panel, Readout, RefreshIcon, SegmentedControl, Spinner } from '@caelum/ui'
+import { Button, DownloadIcon, Message, Panel, Readout, RefreshIcon, SegmentedControl, Spinner, Time } from '@caelum/ui'
 import { localApiClient } from '../services/client.ts'
 
 const BUSY_STATES = new Set(['downloading', 'installing', 'restarting'])
@@ -176,7 +176,7 @@ export function SoftwareUpdate({ runningVersion }: { runningVersion: string | un
         ) : null}
         {!busy && !restarting && result?.state === 'rolled_back' ? (
           <Message kind="error">
-            {result.to} did not start properly and was rolled back to {result.from} ({formatTime(result.at)}).
+            {result.to} did not start properly and was rolled back to {result.from} (<Time iso={result.at} date />).
           </Message>
         ) : null}
         {!busy && !restarting && confirming ? (
@@ -186,7 +186,7 @@ export function SoftwareUpdate({ runningVersion }: { runningVersion: string | un
         ) : null}
         {!busy && !restarting && result?.state === 'success' && result.to === status.current_version ? (
           <Message kind="success">
-            Updated from {result.from} to {result.to} ({formatTime(result.at)}).
+            Updated from {result.from} to {result.to} (<Time iso={result.at} date />).
           </Message>
         ) : null}
 
@@ -247,7 +247,3 @@ export function SoftwareUpdate({ runningVersion }: { runningVersion: string | un
   )
 }
 
-function formatTime(iso: string): string {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString()
-}

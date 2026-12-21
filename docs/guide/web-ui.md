@@ -34,8 +34,13 @@ The sidebar on the left has two groups:
 | check disk, temperature and network, or update caelum | [System](#system) |
 | add a user, change a password, create an API key | [Accounts](#accounts) |
 
-The light/dark switch in the sidebar is kept in your browser; it is not a
-camera setting. The camera's name is shown under the caelum wordmark and in
+The **Time** switch in the sidebar chooses how times are shown: in the
+camera's own local time (`location.timezone` in Settings) or in UTC. Every
+time on screen says which zone it is in, and hovering over it shows the
+other one. See [Time and timezones](/guide/concepts#time-and-timezones).
+
+Both that switch and the light/dark one are kept in your browser; they are
+not camera settings. The camera's name is shown under the caelum wordmark and in
 the browser tab, which helps when several cameras are open at once.
 
 ## Observe

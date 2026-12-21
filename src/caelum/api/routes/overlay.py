@@ -140,7 +140,7 @@ def preview_overlay(
     if latest is None:
         raise HTTPException(status_code=404, detail="no frame captured yet")
     others = [e for e in latest.metadata.overlay_elements if e.source != "overlay"]
-    rendered = others + build_elements(elements, latest.metadata)
+    rendered = others + build_elements(elements, latest.metadata, tz=config_manager.current.location.tzinfo)
     max_dim = config_manager.current.storage_policy.thumbnail_max_dim
     height, width = thumbnail.resize(latest.image, max_dim).shape[:2]
     layer = overlay_render.render_layer(rendered, (width, height), _assets_dir(settings))

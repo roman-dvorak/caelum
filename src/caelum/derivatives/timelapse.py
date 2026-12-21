@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -175,6 +175,7 @@ class TimelapseWorker(PeriodTrackingMixin, Plugin):
         overlay_elements: list[OverlayElementDef] | None,
     ) -> Derivative | None:
         frame_count = 0
+        tz = self.config_manager.current.location.tzinfo if self.config_manager is not None else UTC
 
         def frames() -> Iterator[np.ndarray]:
             """Decoded (and overlaid) as the encoder asks for them: only one
@@ -189,7 +190,7 @@ class TimelapseWorker(PeriodTrackingMixin, Plugin):
                     # A thumbnail stored with `overlay_mode = "burn"` already has
                     # an overlay in it — don't draw a second one on top.
                     if metadata is not None and metadata.overlay != "burned":
-                        elements = build_elements(overlay_elements, metadata)
+                        elements = build_elements(overlay_elements, metadata, tz=tz)
                         layer = render_layer(elements, (image.shape[1], image.shape[0]), data_dir / "overlay_assets")
                         image = composite_bgr(image, layer)
                 frame_count += 1

@@ -14,7 +14,7 @@ otherwise the clean thumbnail stays underneath.
 from __future__ import annotations
 
 import string
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -35,6 +35,10 @@ from caelum.telemetry.thermal import ANNOTATION_KEY, THERMAL_FIELDS
 #:   decimals come from the standard format spec, e.g. `{exposure_s:.2f}`;
 #: - strftime formats for datetimes: `{captured_at:%Y-%m-%d %H:%M:%S}`.
 #:   A bare `{captured_at}` keeps rendering as ISO 8601.
+#:
+#: `captured_at` is UTC; `captured_at_local` is the same moment in the site's
+#: timezone (`location.timezone`), where `%Z` gives the zone's abbreviation
+#: ("CET", "CEST") and `%z` its offset. A label can carry both.
 #:
 #: `exposure` is the exposure already formatted for people ("15.00s",
 #: "2.5ms"); `software`, `camera_model` and the camera identity
@@ -206,7 +210,7 @@ class _LabelFormatter(string.Formatter):
 _LABEL_FORMATTER = _LabelFormatter()
 
 
-def _render_label_text(template: str, metadata: FrameMetadata) -> str:
+def _render_label_text(template: str, metadata: FrameMetadata, tz: tzinfo) -> str:
     provenance = metadata.provenance or {}
     version = provenance.get("caelum_version")
     try:
@@ -219,7 +223,7 @@ def _render_label_text(template: str, metadata: FrameMetadata) -> str:
             sky_state=metadata.sky_state,
             focus_score=metadata.focus_score,
             captured_at=metadata.captured_at,
-            captured_at_local=metadata.captured_at.astimezone(),
+            captured_at_local=metadata.captured_at.astimezone(tz),
             camera_name=provenance.get("camera_name") or "",
             observatory_name=provenance.get("observatory_name") or "",
             camera_type=provenance.get("camera_type") or "",
@@ -248,24 +252,28 @@ class OverlayWorker(Plugin):
         self._settings = OverlaySettings.model_validate(self.settings)
 
     def provide_overlay_elements(self, frame: ProcessedFrame) -> list[OverlayElement]:
-        return build_elements(self._settings.active_elements(), frame.metadata, self.id)
+        tz = self.config_manager.current.location.tzinfo if self.config_manager is not None else UTC
+        return build_elements(self._settings.active_elements(), frame.metadata, self.id, tz=tz)
 
 
 def build_elements(
-    definitions: list[OverlayElementDef], metadata: FrameMetadata, source: str = "overlay"
+    definitions: list[OverlayElementDef], metadata: FrameMetadata, source: str = "overlay", *, tz: tzinfo = UTC
 ) -> list[OverlayElement]:
     """The editor's element definitions as one frame's `OverlayElement`s —
     label templates filled in from `metadata`, incomplete definitions
-    dropped. Shared by the live worker and the timelapse burn-in."""
+    dropped. Shared by the live worker and the timelapse burn-in. `tz` is
+    the site's timezone (`location.tzinfo`), for `captured_at_local`."""
     elements = []
     for definition in definitions:
-        element = _build_element(definition, metadata, source)
+        element = _build_element(definition, metadata, source, tz)
         if element is not None:
             elements.append(element)
     return elements
 
 
-def _build_element(definition: OverlayElementDef, metadata: FrameMetadata, source: str) -> OverlayElement | None:
+def _build_element(
+    definition: OverlayElementDef, metadata: FrameMetadata, source: str, tz: tzinfo
+) -> OverlayElement | None:
     if definition.kind == "mask":
         if definition.w is None or definition.h is None:
             return None
@@ -290,7 +298,7 @@ def _build_element(definition: OverlayElementDef, metadata: FrameMetadata, sourc
             payload={
                 "x": definition.x,
                 "y": definition.y,
-                "text": _render_label_text(definition.template, metadata),
+                "text": _render_label_text(definition.template, metadata, tz),
                 "color": definition.color,
                 "font_size_px": definition.font_size_px,
                 "align": definition.align,

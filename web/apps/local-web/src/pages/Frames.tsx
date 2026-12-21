@@ -21,8 +21,8 @@ import {
   SegmentedControl,
   TrashIcon,
   formatBytes,
-  formatCaptureTime,
-  formatSiteTime,
+  captureTimeOf,
+  Time,
 } from '@caelum/ui'
 import type { LightboxItem } from '@caelum/ui'
 import { useAuth } from '../authContext.ts'
@@ -47,32 +47,18 @@ const PAGE_SIZE = 60
  * - **Date (UTC)** — the on-disk calendar date, useful for cross-referencing
  *   the raw directory tree or the remote gallery, which both use it.
  *
- * Every timestamp from the API is UTC; `timezone` (from `/api/status`) is
- * what every displayed time gets converted to and labelled with, so it is
- * never a guess which zone a given clock reading is in.
+ * Every timestamp from the API is UTC; `<Time>` shows it in the clock the
+ * viewer chose (site time or UTC) and labels it, so it is never a guess
+ * which zone a given clock reading is in.
  */
 export function Frames() {
   const { isAdmin } = useAuth()
   const [mode, setMode] = useState<GroupMode>('night')
-  const [timezone, setTimezone] = useState<string | null>(null)
   const [summaries, setSummaries] = useState<FrameDateSummary[] | null>(null)
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const reload = useCallback(async () => setReloadToken((n) => n + 1), [])
-
-  useEffect(() => {
-    let cancelled = false
-    localApiClient
-      .getStatus()
-      .then((status) => {
-        if (!cancelled) setTimezone(status.timezone)
-      })
-      .catch(() => undefined) // non-fatal: falls back to showing raw UTC only
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -163,7 +149,6 @@ export function Frames() {
               key={`${mode}:${selectedLabel}`}
               mode={mode}
               label={selectedLabel}
-              timezone={timezone}
               isAdmin={isAdmin}
               onDeleteWholePeriod={deleteWholePeriod}
               onChanged={reload}
@@ -178,14 +163,12 @@ export function Frames() {
 function PeriodDetail({
   mode,
   label,
-  timezone,
   isAdmin,
   onDeleteWholePeriod,
   onChanged,
 }: {
   mode: GroupMode
   label: string
-  timezone: string | null
   isAdmin: boolean
   onDeleteWholePeriod: (utcDates: string[]) => void
   onChanged: () => Promise<void>
@@ -208,7 +191,6 @@ function PeriodDetail({
         <CapturesGallery
           mode={mode}
           label={label}
-          timezone={timezone}
           isAdmin={isAdmin}
           onDeleteWholePeriod={onDeleteWholePeriod}
           onChanged={onChanged}
@@ -223,14 +205,12 @@ function PeriodDetail({
 function CapturesGallery({
   mode,
   label,
-  timezone,
   isAdmin,
   onDeleteWholePeriod,
   onChanged,
 }: {
   mode: GroupMode
   label: string
-  timezone: string | null
   isAdmin: boolean
   onDeleteWholePeriod: (utcDates: string[]) => void
   onChanged: () => Promise<void>
@@ -331,7 +311,7 @@ function CapturesGallery({
   const lightboxItems: LightboxItem[] = listing.frames.map((frame) => ({
     src: frameImageUrl(frame) ?? '',
     overlaySrc: showOverlay ? frameOverlayUrl(frame) : null,
-    caption: <FrameCaption frame={frame} timezone={timezone} />,
+    caption: <FrameCaption frame={frame} />,
   }))
   const hasOverlays = listing.frames.some((frame) => frame.overlay)
 
@@ -473,13 +453,10 @@ function AssetChip({ label, path, title }: { label: string; path: string | null;
 
 /** Everything that used to live in the grid tile's caption now lives in the
  * lightbox instead — the grid itself shows only the image (see `FrameTile`). */
-function FrameCaption({ frame, timezone }: { frame: FrameEntry; timezone: string | null }) {
-  const site = timezone ? formatSiteTime(frame.captured_at, timezone) : null
+function FrameCaption({ frame }: { frame: FrameEntry }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <span className="tabular-nums" title={formatCaptureTime(frame.time)}>
-        {site ? `${site.clock} ${site.zone}` : formatCaptureTime(frame.time)}
-      </span>
+      <Time iso={frame.captured_at} />
       <div className="flex items-center gap-1">
         <AssetChip label="IMG" path={frame.thumbnail} title="thumbnail" />
         <AssetChip label="RAW" path={frame.raw} title="raw FITS frame" />
@@ -630,7 +607,7 @@ function DerivativeKindGallery({ mode, label, kind }: { mode: GroupMode; label: 
     src: `${localApiClient.fileContentUrl(entry.full)}${cacheKey(entry)}`,
     caption: (
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="tabular-nums">{formatCaptureTime(entry.stem)}</span>
+        <Time iso={captureTimeOf(entry.stem)} fallback={entry.stem} />
         <span className="tabular-nums">{formatBytes(entry.size)}</span>
       </div>
     ),

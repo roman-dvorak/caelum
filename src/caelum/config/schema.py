@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import logging
 import math
+from datetime import UTC, tzinfo
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -113,7 +115,28 @@ class LocationConfig(StrictModel):
     lat: float = 50.0755
     lon: float = 14.4378
     elevation_m: float = 200.0
+    #: IANA name of the site's timezone. Nothing is stored in it — files and
+    #: the API are UTC throughout — it is what "local time" means wherever a
+    #: time is shown: the overlay's `captured_at_local`, the keogram's axis,
+    #: the observation day, the web interface.
     timezone: str = "Europe/Prague"
+
+    @property
+    def tzinfo(self) -> tzinfo:
+        """The site's timezone; UTC for a name this system does not know (a
+        config written by hand — the API refuses one, see `site_timezone`)."""
+        try:
+            return site_timezone(self.timezone)
+        except ValueError:
+            return UTC
+
+
+def site_timezone(name: str) -> ZoneInfo:
+    """`ZoneInfo(name)`, with one `ValueError` for every way a name can be wrong."""
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError) as exc:
+        raise ValueError(f"location.timezone {name!r} is not a known IANA timezone (e.g. 'Europe/Prague')") from exc
 
 
 #: `"sunrise"` or a local wall-clock time `"HH:MM"` — shared by every setting

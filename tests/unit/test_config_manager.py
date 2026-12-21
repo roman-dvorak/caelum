@@ -315,3 +315,21 @@ def test_camera_identity_is_moved_out_of_the_upload_block_of_older_configs():
     # the new block wins when both are present
     both = AppConfig.model_validate({"upload": {"camera_name": "Old"}, "camera": {"identity": {"name": "New"}}})
     assert both.camera.identity.name == "New"
+
+
+async def test_updates_refuse_an_unknown_timezone(tmp_path):
+    mgr = ConfigManager(
+        disk_path=tmp_path / "config.json",
+        default_path=None,
+        redis_url="redis://127.0.0.1:1/0",
+        key_prefix="caelumtest",
+    )
+    await mgr.start()
+    try:
+        with pytest.raises(ValueError, match="not a known IANA timezone"):
+            await mgr.update({"location": {"timezone": "Europe/Pragu"}})
+        assert mgr.current.location.timezone == "Europe/Prague"
+        await mgr.update({"location": {"timezone": "America/Santiago"}})
+        assert mgr.current.location.timezone == "America/Santiago"
+    finally:
+        await mgr.stop()

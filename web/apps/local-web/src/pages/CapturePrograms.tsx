@@ -21,6 +21,7 @@ import {
   TrashIcon,
   buttonClass,
   inputClass,
+  Time,
 } from '@caelum/ui'
 import { localApiClient } from '../services/client.ts'
 
@@ -636,7 +637,7 @@ function TestRuns({
               >
                 <StatusBadge tone={RUN_TONES[run.status]}>{run.status}</StatusBadge>
                 <span className="font-mono text-code-sm text-ink">
-                  {new Date(run.finished_at ?? run.started_at ?? run.queued_at).toLocaleString()}
+                  <Time iso={run.finished_at ?? run.started_at ?? run.queued_at} date />
                 </span>
                 <span className="text-xs text-ink-muted">
                   {run.returned ? `${run.returned.kind} × ${run.returned.count}` : ''}

@@ -3,6 +3,9 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
+
+from caelum.config.schema import AppConfig, LocationConfig, site_timezone
 from caelum.derivatives.overlay import ASTROMETERS_LOGO, OverlaySettings, OverlayWorker
 from tests.factories import make_processed_frame
 
@@ -152,3 +155,27 @@ def test_the_old_shipped_empty_default_gets_the_default_template():
 def test_a_template_someone_edited_is_left_alone():
     edited = {"templates": [{"name": "Mine", "elements": []}], "active_template": "Mine"}
     assert OverlaySettings.model_validate(edited).active_elements() == []
+
+
+class _SiteConfig:
+    """Just enough of a `ConfigManager` for the worker to find the site's timezone."""
+
+    def __init__(self, timezone: str) -> None:
+        self.current = AppConfig(location=LocationConfig(timezone=timezone))
+
+
+def test_label_local_time_is_the_sites_timezone_not_the_systems():
+    template = "{captured_at:%H:%M:%S} UTC · {captured_at_local:%H:%M:%S %Z}"
+    worker = OverlayWorker({"elements": [{"id": "l1", "kind": "label", "x": 0.0, "y": 0.0, "template": template}]})
+    worker.config_manager = _SiteConfig("Europe/Prague")
+    frame = make_processed_frame(captured_at=datetime(2026, 10, 3, 21, 5, 9, tzinfo=UTC))
+    assert worker.provide_overlay_elements(frame)[0].payload["text"] == "21:05:09 UTC · 23:05:09 CEST"
+
+    worker.config_manager = _SiteConfig("America/Santiago")
+    assert worker.provide_overlay_elements(frame)[0].payload["text"] == "21:05:09 UTC · 18:05:09 -03"
+
+
+def test_unknown_site_timezone_falls_back_to_utc():
+    assert LocationConfig(timezone="Mars/Olympus").tzinfo is UTC
+    with pytest.raises(ValueError, match="not a known IANA timezone"):
+        site_timezone("Mars/Olympus")

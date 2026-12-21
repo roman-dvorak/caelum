@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { CameraSummary } from '@caelum/api-client'
-import { CameraCard, Message, PageHeader } from '@caelum/ui'
+import { CameraCard, Message, PageHeader, Time } from '@caelum/ui'
 import { useCameras } from '../hooks/useCameras.ts'
 import { remoteApiClient } from '../services/client.ts'
 
@@ -43,7 +43,7 @@ export function CameraList() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Cameras"
-        actions={<span className="font-mono text-code-sm text-ink-muted">Updated {new Date(cameras.updated_at).toLocaleString()}</span>}
+        actions={<span className="font-mono text-code-sm text-ink-muted">Updated <Time iso={cameras.updated_at} date /></span>}
       />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cameras.cameras.map((camera) => (

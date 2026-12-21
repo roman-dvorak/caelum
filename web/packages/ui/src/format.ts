@@ -11,67 +11,35 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(exponent <= 1 ? 0 : 1)} ${UNITS[exponent]}`
 }
 
-/** `YYYYMMDD-HHMMSS` (the capture-file naming convention, always UTC) →
- * `HH:MM:SS UTC` — the raw, unconverted reading. Prefer `formatSiteTime`
- * for anything shown as *the* time of a capture; this is for contexts that
- * want the literal on-disk/UTC value made explicit (e.g. a tooltip next to
- * the converted local time, so the two can be compared directly). */
-export function formatCaptureTime(stem: string): string {
-  const match = /(\d{2})(\d{2})(\d{2})$/.exec(stem)
-  if (!match) return stem
-  const [, h, m, s] = match
-  return `${h}:${m}:${s} UTC`
-}
-
-export function formatTimestamp(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString()
+/** The capture time in a managed file's name — `YYYYMMDD-HHMMSS[_extra]`,
+ * always UTC — or null when the name does not start with one. */
+export function captureTimeOf(stem: string): Date | null {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(stem)
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null
 }
 
 /**
- * Converts a UTC ISO timestamp to the site's configured local time
- * (`location.timezone`, from `GET /api/status`), with the zone abbreviation
- * split out so a caller can show it as a visible label rather than leaving
- * "is this UTC or local?" a guess — every timestamp the backend returns is
- * UTC, and this is the one place that turns it into what a human at the
- * camera's own site would read off a clock.
+ * A UTC timestamp as a clock reading in `timeZone` (an IANA name, or 'UTC'),
+ * with the zone's abbreviation — "23:05:09 CEST" — so it is never a guess
+ * which zone a reading is in; with `date`, the calendar date in that zone
+ * too. Use it through `useTime()` / `<Time>`, which pick the zone the viewer
+ * chose.
  */
-export function formatSiteTime(iso: string, timezone: string): { clock: string; zone: string } {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return { clock: iso, zone: '' }
-
-  const parts = new Intl.DateTimeFormat(undefined, {
+export function formatInZone(iso: string | Date, timeZone: string, date = false): string {
+  const when = iso instanceof Date ? iso : new Date(iso)
+  if (Number.isNaN(when.getTime())) return String(iso)
+  const options: Intl.DateTimeFormatOptions = {
+    ...(date ? { year: 'numeric', month: '2-digit', day: '2-digit' } : {}),
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
-    timeZone: timezone,
     timeZoneName: 'short',
-  }).formatToParts(date)
-
-  const clock = parts
-    .filter((p) => p.type === 'hour' || p.type === 'minute' || p.type === 'second')
-    .map((p) => p.value)
-    .join(':')
-  const zone = parts.find((p) => p.type === 'timeZoneName')?.value ?? timezone
-  return { clock, zone }
-}
-
-/** Same as `formatSiteTime`, but also including the local calendar date —
- * for a night that spans local midnight, the clock alone is ambiguous. */
-export function formatSiteDateTime(iso: string, timezone: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: timezone,
-    timeZoneName: 'short',
-  }).format(date)
+  }
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(when)
+  } catch {
+    // A zone name this browser does not know: UTC, labelled as such.
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(when)
+  }
 }

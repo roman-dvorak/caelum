@@ -9,7 +9,8 @@ the camera is turned). The image is as wide as the whole day divided by
 `seconds_per_pixel`, allocated up front: each frame paints the columns of its
 own moment and the rest stays black until its time comes (or for good, where
 the camera was not capturing). A band at the bottom carries the time axis —
-hour ticks and local clock labels.
+hour ticks and clock labels in the site's timezone or in UTC (`axis_time`),
+with the zone named on the band.
 
 The image is rewritten in place every `live_flush_interval_s` while the day
 runs — same file, so it is viewable (and uploaded) as it grows rather than
@@ -26,10 +27,10 @@ from __future__ import annotations
 import logging
 import math
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import cv2
 import numpy as np
@@ -79,6 +80,10 @@ class KeogramSettings(BaseModel):
     #: follows the global `observation_day.start`, which is also what the
     #: recordings are grouped by.
     day_start: str | None = Field(default=None, pattern=OBSERVATION_DAY_START_PATTERN)
+    #: What the clock labels under the image read: the site's local time
+    #: (`location.timezone`) or UTC. The day itself — where the image starts
+    #: and ends — is the observation day either way.
+    axis_time: Literal["site", "utc"] = "site"
 
 
 @lru_cache(maxsize=4)
@@ -113,15 +118,17 @@ def meridian_column(image: np.ndarray, lens: LensConfig, max_height: int | None 
     return cv2.remap(image, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
-def time_axis(width: int, start: datetime, end: datetime, tz: Any) -> np.ndarray:
-    """The band under the keogram: ticks and local `HH:MM` labels."""
+def time_axis(width: int, start: datetime, end: datetime, tz: tzinfo) -> np.ndarray:
+    """The band under the keogram: ticks and `HH:MM` labels in `tz`, which
+    is named on the band so the image says what its clock is."""
     band = Image.new("RGB", (width, AXIS_HEIGHT_PX), (14, 16, 22))
     draw = ImageDraw.Draw(band)
     font = ImageFont.truetype(str(_FONT), 20)
     small = ImageFont.truetype(str(_FONT), 15)
     seconds = (end - start).total_seconds()
     px_per_s = width / seconds
-    draw.text((6, 46), "N top · S bottom", font=small, fill=(120, 126, 140))
+    zone = getattr(tz, "key", None) or tz.tzname(start)
+    draw.text((6, 46), f"N top · S bottom · {zone}", font=small, fill=(120, 126, 140))
     # Ten-minute ticks only where they are at least 6 px apart.
     step_min = 10 if 600 * px_per_s >= 6 else 60
     local_start = start.astimezone(tz)
@@ -155,6 +162,7 @@ class KeogramWorker(Plugin):
         self._max_height = parsed.max_height
         self._live_flush_interval_s = parsed.live_flush_interval_s
         self._day_start = parsed.day_start
+        self._axis_time = parsed.axis_time
         self._days: ObservationDays | None = None
         #: The current day's data area (height, width, 3); None between days.
         self._canvas: np.ndarray | None = None
@@ -179,7 +187,8 @@ class KeogramWorker(Plugin):
 
     def _render(self) -> np.ndarray:
         assert self._canvas is not None and self._window is not None
-        axis = time_axis(self._canvas.shape[1], *self._window, self._observation_days().tz)
+        tz = UTC if self._axis_time == "utc" else self._observation_days().tz
+        axis = time_axis(self._canvas.shape[1], *self._window, tz)
         return np.concatenate([self._canvas, axis], axis=0)
 
     def _derivative(self, day: str, image: np.ndarray, *, complete: bool) -> Derivative:

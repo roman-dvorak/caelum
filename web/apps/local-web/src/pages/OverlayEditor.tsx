@@ -23,7 +23,6 @@ type Tab = 'elements' | 'telescope' | 'lens'
 // `str.format()` fields a label template may reference), some with a
 // ready-made format spec.
 const LABEL_PLACEHOLDERS = [
-  'captured_at:%Y-%m-%d %H:%M:%S',
   'exposure',
   'exposure_us',
   'analogue_gain:.1f',
@@ -40,7 +39,6 @@ const LABEL_PLACEHOLDERS = [
   'sky_state.moon_azimuth_deg',
   'sky_state.moon_illumination',
   'focus_score',
-  'captured_at_local:%H:%M:%S',
   'dome_temp:.1f',
   'body_temp:.1f',
   'envi_temp:.1f',
@@ -51,6 +49,16 @@ const LABEL_PLACEHOLDERS = [
   'dome_dew_point:.1f',
   'heater_pwm:.0f',
   'fan_pwm:.0f',
+]
+
+// What the quick-insert buttons put into a template. The capture time comes
+// first, ready-made in each clock: `captured_at` is UTC, `captured_at_local`
+// the site's time (`location.timezone`; `%Z` is its abbreviation, e.g. CEST).
+const LABEL_SNIPPETS = [
+  '{captured_at:%Y-%m-%d %H:%M:%S} UTC',
+  '{captured_at_local:%Y-%m-%d %H:%M:%S %Z}',
+  '{captured_at:%H:%M:%S} UTC · {captured_at_local:%H:%M:%S %Z}',
+  ...LABEL_PLACEHOLDERS.map((p) => `{${p}}`),
 ]
 
 const DEFAULT_TELESCOPE_SETTINGS: TelescopePositionSettings = {
@@ -940,14 +948,14 @@ function ElementProperties({
               />
             </Field>
             <div className="flex flex-wrap gap-1">
-              {LABEL_PLACEHOLDERS.map((p) => (
+              {LABEL_SNIPPETS.map((snippet) => (
                 <button
-                  key={p}
+                  key={snippet}
                   type="button"
-                  onClick={() => onChange({ template: `${element.template ?? ''}{${p}}` })}
+                  onClick={() => onChange({ template: `${element.template ?? ''}${snippet}` })}
                   className="border border-border px-1.5 py-0.5 font-mono text-[10px] text-ink-muted hover:border-sky hover:text-ink rounded-md"
                 >
-                  {`{${p}}`}
+                  {snippet}
                 </button>
               ))}
             </div>

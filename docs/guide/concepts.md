@@ -110,6 +110,36 @@ the local UI requests live viewing (`POST /api/camera/mode`), the worker takes
 `min(capture_interval_s, 1 / storage_policy.realtime_stream_fps)`, with
 `realtime_stream_fps` defaulting to 2.
 
+## Time and timezones
+
+caelum keeps one clock and shows two.
+
+**Stored: UTC, always.** File names (`YYYYMMDD-HHMMSS`), the date directories,
+metadata sidecars, DNG/EXIF tags, logs and every timestamp in the API are UTC.
+Nothing on disk depends on a timezone, so nothing moves or repeats at a
+daylight-saving change, and archives of cameras in different countries line
+up.
+
+**Shown: UTC or the site's local time.** The site's timezone is
+`location.timezone`, an IANA name such as `Europe/Prague` (Settings offers
+the list; an unknown name is refused). It is what "local" means everywhere:
+
+| Where | What you get |
+|---|---|
+| Web interface | The **Time** switch in the sidebar chooses site time or UTC. It is kept in your browser, like the theme. Every time carries its zone, and hovering shows the other one. |
+| Overlay in the picture | `{captured_at}` is UTC, `{captured_at_local}` the site's time — use either or both in a label, see [the overlay plugin](/guide/plugins#worked-example-the-overlay-plugin). |
+| Keogram | Clock labels in site time, or UTC with `axis_time: "utc"`; the zone is written on the axis. |
+| Observation day | Named after the site's local date, see [`observation_day`](/guide/config-files). |
+
+Two clocks are deliberately *not* used: the timezone of the computer the
+camera runs on (a Raspberry Pi is often left on UTC or on its image's
+default) and the timezone of the browser you look from. A time on screen
+means the same thing whoever looks, from wherever.
+
+In the [archive viewer](/viewer), a camera's local time is available when
+it publishes its location (`camera.identity.publish_location`) — the
+timezone is published with it. Otherwise its times are shown in UTC.
+
 ## Frame metadata
 
 Every frame carries a `FrameMetadata` document. The same JSON shape is pushed

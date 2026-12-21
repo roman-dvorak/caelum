@@ -22,6 +22,15 @@ import { localApiClient } from '../services/client.ts'
  */
 const LOCKED_SECTIONS = new Set(['config_version', 'redis'])
 
+/** `location.timezone` is picked from the zones this browser knows rather
+ * than typed: the backend refuses a name it cannot resolve, and nobody
+ * should have to guess the spelling. The current value stays on offer even
+ * if this browser does not list it. */
+function timezoneChoices(current: unknown): string[] {
+  const known = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+  return [...new Set(['UTC', ...known, ...(typeof current === 'string' ? [current] : [])])].sort()
+}
+
 function isRawPeriodsPath(path: (string | number)[]): boolean {
   return path[0] === 'storage_policy' && path[1] === 'raw_periods'
 }
@@ -200,7 +209,11 @@ export function Settings() {
           restrictEdit={({ path }) => LOCKED_SECTIONS.has(String(path[0]))}
           restrictAdd={({ path }) => !isRawPeriodsPath(path)}
           restrictDelete={({ path }) => !(isRawPeriodsPath(path) && path.length === 3)}
-          restrictTypeSelection={true}
+          restrictTypeSelection={({ path, value }) =>
+            path[0] === 'location' && path[1] === 'timezone'
+              ? [{ enum: 'Timezone', values: timezoneChoices(value), matchPriority: 1 }]
+              : true
+          }
           onUpdate={({ newData, currentData }) => {
             setMessage(null)
             localApiClient

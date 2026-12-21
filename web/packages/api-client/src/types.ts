@@ -100,7 +100,7 @@ export interface StatusResponse {
   capture_program?: Record<string, unknown> | null
   /** IANA name from `location.timezone` (e.g. "Europe/Prague"). Every
    * timestamp elsewhere in the API is UTC; this is what to convert to and
-   * label when showing a time to a human — see `formatLocalTime`. */
+   * label when showing a time to a human — see `useTime` in @caelum/ui. */
   timezone: string
 }
 
@@ -679,6 +679,9 @@ export interface CameraManifest {
     lat: number
     lon: number
   }
+  /** IANA name of the site's timezone, published together with `location`;
+   * without it a viewer can only show UTC. */
+  timezone?: string
   /** The lens calibration, published together with `location` so a viewer
    * can draw the sky over the frames itself. */
   sky?: {

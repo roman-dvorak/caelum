@@ -51,8 +51,9 @@ def camera_identity(config: AppConfig) -> dict[str, Any]:
     """What this camera *is* — static catalog metadata, shared by the camera's
     manifest and its `cameras.json` entry. Nothing here may change with a
     frame (no "latest" anything): it is rewritten only when the operator
-    edits the configuration. The location is published only when
-    `camera.identity.publish_location` says so."""
+    edits the configuration. The location — and with it the site's timezone,
+    which a viewer needs to show the camera's local time — is published only
+    when `camera.identity.publish_location` says so."""
     identity = config.camera.identity
     result: dict[str, Any] = {
         "slug": identity.slug,
@@ -63,6 +64,7 @@ def camera_identity(config: AppConfig) -> dict[str, Any]:
     }
     if identity.publish_location:
         result["location"] = {"lat": config.location.lat, "lon": config.location.lon}
+        result["timezone"] = config.location.timezone
     return result
 
 

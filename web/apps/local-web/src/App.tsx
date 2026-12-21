@@ -22,8 +22,10 @@ import {
   SlidersIcon,
   TerminalIcon,
   UsersIcon,
+  useSiteTimezone,
 } from '@caelum/ui'
 import type { NavItem, NavSection } from '@caelum/ui'
+import { useCameraTimezone } from './hooks/useCameraTimezone.ts'
 import { useAuth } from './authContext.ts'
 import { PageErrorBoundary } from './components/PageErrorBoundary.tsx'
 import { Dashboard } from './pages/Dashboard.tsx'
@@ -96,6 +98,8 @@ export default function App() {
   // A public-preview visitor who asked to sign in. Cleared on sign out, so
   // signing out of a public camera lands back on the preview, not the form.
   const [wantsLogin, setWantsLogin] = useState(false)
+  // Every time in the interface is shown in this zone or in UTC (see `useTime`).
+  useSiteTimezone(useCameraTimezone(isAuthenticated))
 
   // Tab titles are how you tell several cameras apart in a browser.
   useEffect(() => {

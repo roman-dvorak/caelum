@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Button, Field, Message, PageHeader, Panel } from '@caelum/ui'
+import { Button, Field, Message, PageHeader, Panel, Time } from '@caelum/ui'
 import type { LiveWhiteBalanceFrame } from '@caelum/api-client'
 import { localApiClient } from '../services/client.ts'
 
@@ -327,7 +327,7 @@ export function WhiteBalance() {
           </div>
           {frame ? (
             <p className="text-xs text-ink-muted">
-              Frame {new Date(frame.info.captured_at).toLocaleString()} · {(frame.info.exposure_us / 1e6).toFixed(3)} s ·
+              Frame <Time iso={frame.info.captured_at} date /> · {(frame.info.exposure_us / 1e6).toFixed(3)} s ·
               gain {frame.info.analogue_gain.toFixed(2)} · taken with R {frame.info.red_gain.toFixed(3)} / B{' '}
               {frame.info.blue_gain.toFixed(3)}. Colours match the camera; tones are a plain stretch, not the JPEG's curve.
             </p>

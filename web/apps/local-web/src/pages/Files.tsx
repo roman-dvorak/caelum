@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { DirectoryListing, FileEntry, UsageResponse } from '@caelum/api-client'
-import { Button, DownloadIcon, EmptyState, FolderIcon, Loading, Message, PageHeader, Panel, Readout, RefreshIcon, TrashIcon, buttonClass, formatBytes, formatTimestamp } from '@caelum/ui'
+import { Button, DownloadIcon, EmptyState, FolderIcon, Loading, Message, PageHeader, Panel, Readout, RefreshIcon, Time, TrashIcon, buttonClass, formatBytes } from '@caelum/ui'
 import { useAuth } from '../authContext.ts'
 import { localApiClient } from '../services/client.ts'
 
@@ -154,7 +154,7 @@ export function Files() {
                       {entry.kind === 'dir' ? '—' : formatBytes(entry.size)}
                     </td>
                     <td className="hidden px-2 text-right font-mono text-xs whitespace-nowrap text-ink-muted sm:table-cell">
-                      {formatTimestamp(entry.modified_at)}
+                      <Time iso={entry.modified_at} date />
                     </td>
                     <td className="px-2 text-right">
                       {isAdmin ? (
@@ -258,7 +258,7 @@ function FileDetail({ entry }: { entry: FileEntry | null }) {
         <div className="grid grid-cols-2 gap-3">
           <Readout label="Size" value={formatBytes(entry.size)} />
           <Readout label="Type" value={entry.media} />
-          <Readout label="Modified" value={formatTimestamp(entry.modified_at)} />
+          <Readout label="Modified" value={<Time iso={entry.modified_at} date />} />
         </div>
 
         {renderable ? (

@@ -221,8 +221,8 @@ The image is as wide as the *whole observation day* divided by
 `seconds_per_pixel` (default 30 s: 2880 px for 24 h), allocated up front.
 Each frame paints the columns of its own moment, so the night fills in from
 left to right; where the camera was not capturing the image stays black. A
-band under the image carries the time axis, with hour ticks and local-time
-labels.
+band under the image carries the time axis, with hour ticks and clock labels
+in the site's local time (or UTC, with `axis_time`), and the name of the zone.
 
 - **`on_frame`** works out which *observation day* the frame belongs to —
   from one `observation_day.start` (sunrise, or a fixed local time) to the
@@ -251,6 +251,8 @@ Settings: `seconds_per_pixel`, `max_fill_s`, `max_height` (cap the resolution;
 unset is full), `live_flush_interval_s`, and `day_start` — `"sunrise"` or
 `"HH:MM"` to give the keogram its own day boundary; unset, it follows the
 global `observation_day.start` that Recordings are grouped by too.
+`axis_time` is `"site"` (default: clock labels in `location.timezone`) or
+`"utc"`; it changes the labels only, not where the day starts and ends.
 
 ::: tip Size
 A full-resolution day is large — 3000 px high and 2880 wide is a PNG of tens
@@ -362,7 +364,12 @@ job is `provide_overlay_elements`: it turns each `OverlayElementDef` in
 element. Label `template` strings are resolved with plain `str.format()`
 against the frame's metadata (`{exposure_us}`, `{sky_state.period}`, etc.) —
 an unknown placeholder falls back to showing the raw template rather than
-dropping the element or crashing the pipeline. `{exposure}` is the exposure
+dropping the element or crashing the pipeline. The capture time comes in two
+clocks: `{captured_at}` is UTC and `{captured_at_local}` the site's local
+time (`location.timezone`); both take a strftime format, and in the local one
+`%Z` is the zone's abbreviation. A label can show both —
+`{captured_at:%H:%M:%S} UTC · {captured_at_local:%H:%M:%S %Z}` draws
+`21:05:09 UTC · 23:05:09 CEST`. `{exposure}` is the exposure
 formatted for people ("15.00s"), and `{software}`, `{camera_model}` and
 the camera identity — `{camera_name}`, `{observatory_name}`, `{camera_type}`,
 `{owner}` (`camera.identity`) — come from the frame's provenance.

@@ -92,7 +92,10 @@ def test_merge_cameras_index_updates_own_entry_idempotently():
 
 def test_location_is_published_only_when_asked_for():
     assert "location" not in manifest.camera_identity(_config())
-    assert manifest.camera_identity(_config(publish_location=True))["location"] == {"lat": 1.0, "lon": 2.0}
+    assert "timezone" not in manifest.camera_identity(_config())
+    published = manifest.camera_identity(_config(publish_location=True))
+    assert published["location"] == {"lat": 1.0, "lon": 2.0}
+    assert published["timezone"] == "Europe/Prague"
 
 
 def test_sky_info_carries_the_lens_only_together_with_the_location():

@@ -16,6 +16,7 @@ import {
   SunIcon,
   periodLabel,
   useSkySettings,
+  Time,
 } from '@caelum/ui'
 import { useAuth } from '../authContext.ts'
 import { useFrameStream } from '../hooks/useFrameStream.ts'
@@ -144,7 +145,7 @@ export function Dashboard() {
           <StatusTile label="Manual override" value={status.manual_exposure_override ? 'Active' : 'Off'} />
           <StatusTile
             label="Last capture"
-            value={status.last_capture_at ? new Date(status.last_capture_at).toLocaleTimeString() : '—'}
+            value={<Time iso={status.last_capture_at} />}
           />
           <StatusTile
             label="Focus score"
@@ -221,7 +222,7 @@ export function Dashboard() {
             </pre>
           ) : (
             <MetricGrid>
-              <StatusTile label="Captured at" value={new Date(frame.metadata.captured_at).toLocaleTimeString()} />
+              <StatusTile label="Captured at" value={<Time iso={frame.metadata.captured_at} />} />
               <StatusTile label="Exposure" value={formatExposure(frame.metadata.exposure_us)} />
               <StatusTile label="Gain" value={frame.metadata.analogue_gain.toFixed(2)} unit="×" />
               <StatusTile label="Sky period" value={frame.metadata.sky_state.period.replaceAll('_', ' ')} />
